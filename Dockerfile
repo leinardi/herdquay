@@ -27,7 +27,7 @@
 # Dependabot's docker entry moves the digest to each rebuild of the official image (a security
 # update is a new digest), and the tag keeps the line readable. Written once, in this literal
 # FROM, because Dependabot does not read ARG defaults; both stages below build on it.
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS base
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 
 # -------------------------------------------------------------------------------------------------
 # fetch: downloads and verifies every artifact that does not come from apt. Nothing from this
