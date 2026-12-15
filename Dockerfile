@@ -53,16 +53,16 @@ RUN curl -fsSL -o /tmp/herdr \
 
 # Go, one toolchain for every project: their go.mod lines are minimums (1.26.x), and
 # GOTOOLCHAIN=auto fetches a newer one for a module that asks for it. Digest from go.dev/dl JSON.
-ARG GO_VERSION=1.26.10
-ARG GO_SHA256=ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
 RUN curl -fsSL -o /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" \
 	&& echo "${GO_SHA256}  /tmp/go.tar.gz" | sha256sum --check --strict - \
 	&& tar -C /usr/local -xzf /tmp/go.tar.gz \
 	&& rm /tmp/go.tar.gz
 
 # Node.js, the 24 line every Node project here builds with. Digest from the release's SHASUMS256.txt.
-ARG NODE_VERSION=24.22.3
-ARG NODE_SHA256=4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 RUN curl -fsSL -o /tmp/node.tar.xz \
 	"https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
 	&& echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum --check --strict - \
@@ -78,8 +78,8 @@ ARG CHEZMOI_VERSION=2.74.0
 ARG CHEZMOI_SHA256=442ebbe0152f423b302ce5c6d94ff005773e5d61455c45f4be00b3430ae396a2
 ARG GH_VERSION=2.105.0
 ARG GH_SHA256=79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f
-ARG GOLANGCI_LINT_VERSION=2.14.0
-ARG GOLANGCI_LINT_SHA256=ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
+ARG GOLANGCI_LINT_VERSION=2.15.0
+ARG GOLANGCI_LINT_SHA256=9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
 ARG GORELEASER_VERSION=2.18.1
 ARG GORELEASER_SHA256=0c6122af0ad8fd65638889bf7d3757148b2f80eeff9f079682f0655df66ec8e8
 # Dockerfile Roast for the projects' tests that run it directly (their pre-commit hooks build their
@@ -214,9 +214,9 @@ ARG HERDQUAY_UID=568
 ARG HERDQUAY_GID=568
 
 # The Docker CLI and its plugins, client only: there is no daemon in or for this container.
-ARG DOCKER_CLI_VERSION=5:29.10.0-1~ubuntu.26.04~resolute
+ARG DOCKER_CLI_VERSION=5:29.10.2-1~ubuntu.26.04~resolute
 ARG DOCKER_BUILDX_VERSION=0.39.1-1~ubuntu.26.04~resolute
-ARG DOCKER_COMPOSE_VERSION=5.8.0-1~ubuntu.26.04~resolute
+ARG DOCKER_COMPOSE_VERSION=5.8.1-1~ubuntu.26.04~resolute
 
 COPY --from=fetch /etc/apt/keyrings/docker.asc /etc/apt/keyrings/docker.asc
 

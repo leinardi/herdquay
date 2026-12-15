@@ -9,17 +9,17 @@ modules, `npm ci`, pre-commit hook environments, Playwright browsers), cached in
 
 | Need | Provided by |
 | --- | --- |
-| Go 1.26 | image: Go 1.26.10; `GOTOOLCHAIN=auto` for a module that asks for more |
+| Go 1.26 | image: Go 1.26.12; `GOTOOLCHAIN=auto` for a module that asks for more |
 | gcc, libc headers (`-race`, cgo tests) | image: `build-essential`, `pkg-config` |
 | make, git, bash, curl, coreutils | image |
-| Node 24 + npm (lockfile v3) | image: Node 24.22.3; `npm ci` per project; `npm i -g` goes to `~/.local` |
+| Node 24 + npm (lockfile v3) | image: Node 24.24.0; `npm ci` per project; `npm i -g` goes to `~/.local` |
 | Python 3 + venv | image: Python 3.14 (pre-commit, Herdr's hook, `http.server`) |
 | pre-commit 4.6.2 | image; hook environments in `~/.cache/pre-commit` |
 | Rust (rustup, `cargo`) | home volume: `herdquay-rust-install` puts rustup and the stable toolchain (minimum 1.99.1) there at start; `rust-toolchain.toml` channels install on first use; other cargo tools per user, `cargo install --locked` into `~/.cargo/bin` |
 | cargo-deny 0.20.2 (`cargo deny check`) | image: on PATH, so `cargo deny` finds it without a per-user install |
 | droast 1.7.0 | image, for tests that run it directly; pre-commit hooks build their own with `cargo` |
 | ShellCheck 0.11.0 on PATH (droast's bridge) | image |
-| golangci-lint 2.14.0 on PATH | image |
+| golangci-lint 2.15.0 on PATH | image |
 | goreleaser 2.18.1 (`check`, snapshot) | image |
 | Playwright 1.64.0: Chromium, Firefox, WebKit | image: the three browsers' system libraries; browsers per project in `~/.cache/ms-playwright` |
 | govulncheck, sqlc, svu, actionlint, checkmake, dclint | per project: `go run …@version`, pre-commit hook environments |
