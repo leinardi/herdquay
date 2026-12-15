@@ -209,6 +209,16 @@ fixed release is out, otherwise extend the date with a fresh reason. A finding i
 held back on purpose ([updating.md](updating.md)) is accepted the same way, and bumped together
 with the projects that hold it.
 
+Extend by about a month: a two-week renewal is due again within a week. The scheduled scan does the
+routine part: once an entry expires within ten days, its `ignorefile` job (gh-composite-actions'
+`trivyignore-refresh`) scans `:latest` and the Dockerfile's base with the latest Trivy, without the
+ignore file, and opens a pull request that drops the entries no longer needed,
+and extends the rest by 30 days; it never adds one. Review it (a statement may name an outdated
+version) and merge it. The pull request is opened with a GitHub App token (repository variable
+`TRIVYIGNORE_APP_CLIENT_ID`, secret `TRIVYIGNORE_APP_PRIVATE_KEY`; the App needs contents and pull
+requests write), since one opened with `GITHUB_TOKEN` starts no `pull_request` workflow and
+`ci-result` would never report on it.
+
 ## Dry runs
 
 `dry_run: true` rehearses a fresh release: it resolves the version and decides the mode, then runs

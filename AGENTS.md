@@ -50,7 +50,7 @@ Makefile.
 | --- | --- |
 | `Makefile`, `.mk/`, `scripts/bootstrap-mk-common.sh` | make-common: shared snippets in `MK_COMMON_FILES`, local ones in `MK_LOCAL_FILES` |
 | `.github/workflows/ci.yaml` | `pre-commit-all`, `conventional-commits`, `changes`, `image` and the `ci-result` aggregator; the reviewdog jobs on pull requests |
-| `.github/workflows/release.yaml`, `scheduled-scan.yaml`, `.trivyignore.yaml` | the dispatched release (`guard`, `ci-green`, `release`: image to GHCR, attested, signed; [`docs/release.md`](docs/release.md)), the weekly scan of `:latest`, and the scans' accepted findings |
+| `.github/workflows/release.yaml`, `scheduled-scan.yaml`, `.trivyignore.yaml` | the dispatched release (`guard`, `ci-green`, `release`: image to GHCR, attested, signed; [`docs/release.md`](docs/release.md)), the weekly scan of `:latest` with a pull request refreshing the exceptions about to expire (`trivyignore-refresh`), and the scans' accepted findings |
 | `Dockerfile` | the image: a digest-pinned Ubuntu 26.04 `base` stage, a `fetch` stage that downloads and verifies every non-apt artifact, then the final stage on the same base |
 | `container/bin/` | `herdquay-entrypoint` (supervisor), `herdquay-agents` (restore check and fallback), `herdquay-healthcheck`, `herdquay-claude-install` and `herdquay-rust-install` (installs into the home volume at start), `herdquay` (doctor), `herdquay-github` (GitHub App tokens, Git credential helper), `herdquay-gpg` (commit signing), the `gh` wrapper |
 | `container/etc/`, `container/share/`, `container/keys/` | sshd config, system gitconfig (credential helper, HTTPS rewrites), profile; seeded Herdr config; Anthropic's release key |
@@ -189,7 +189,7 @@ Run before considering an edit done. `make check` applies to every row.
 | You edited | Run |
 | --- | --- |
 | `.github/workflows/**`, `.github/dependabot.yml` | `pre-commit run actionlint --all-files`; reason through each trigger the workflow has (pull request, push, dispatch, schedule); for `release.yaml`, keep `docs/release.md` in step and dispatch a dry run once CI passed on the commit; for `ci.yaml`'s `image` job and `changes` filter, keep `docs/release.md#what-ci-proves` true |
-| `.trivyignore.yaml` | every entry scoped to paths, with a statement and an `expired_at`; scan `herdquay:local` with the release's Trivy command |
+| `.trivyignore.yaml` | every entry scoped to paths, with a statement and an `expired_at` about a month out; scan `herdquay:local` with the release's Trivy command |
 | `.pre-commit-config.yaml` | `make check`; a hook that needs a system tool also gets it in `ci.yaml`'s `pre-commit-all` |
 | `Makefile`, the `.mk/*.mk` files in `MK_LOCAL_FILES` | `make check` (checkmake), `make help` |
 | `scripts/bootstrap-mk-common.sh`, the make-common `.mk` files | never by hand: port the change to make-common, then `make mk-common-update` and `make help` |
