@@ -66,7 +66,7 @@ jobs:
   # Trivy enforces each .trivyignore.yaml entry's expired_at: on that date the
   # finding fails the release and this scan again. Once an entry expires within
   # ten days (more than the week between runs), trivyignore-refresh scans
-  # :latest with the latest Trivy, without the ignore file, and opens a pull
+  # :latest and the Dockerfile's base with the latest Trivy, without the ignore file, and opens a pull
   # request that drops the entries the image no longer needs, trims their
   # paths, and extends the rest by 30 days. It runs beside the scan, not after
   # it, since a failing scan is when the entries matter. Only on main: the pull
@@ -82,7 +82,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve the latest release
+      # The latest release, and the base the next release builds on (the
+      # Dockerfile pins it by digest): an entry either still needs is kept.
+      - name: List the images the entries cover
         id: latest
         run: |
           set -euo pipefail
@@ -91,7 +93,17 @@ jobs:
             echo "$IMAGE_REPO:latest resolves to '$DIGEST', not an index digest." >&2
             exit 1
           fi
-          echo "image=$IMAGE_REPO@$DIGEST $PLATFORMS" >> "$GITHUB_OUTPUT"
+          BASE=$(sed -nE 's/^FROM[[:space:]]+([^[:space:]]+)[[:space:]]+AS[[:space:]]+base[[:space:]]*$/\1/Ip' Dockerfile)
+          if ! [[ "$BASE" =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+            echo "The Dockerfile's base is '$BASE', not one image pinned by digest." >&2
+            exit 1
+          fi
+          {
+            echo "images<<EOF"
+            echo "$IMAGE_REPO@$DIGEST $PLATFORMS"
+            echo "$BASE $PLATFORMS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       # One opened with GITHUB_TOKEN starts no pull_request workflow, so
       # ci-result would never report on it.
@@ -105,10 +117,10 @@ jobs:
           permission-pull-requests: write
 
       - name: Refresh the .trivyignore.yaml exceptions
-        uses: leinardi/gh-composite-actions/trivyignore-refresh@2562d7531fa25891080f01033b93173a618a0588 # unreleased: PR #17, move to v1.5.0
+        uses: leinardi/gh-composite-actions/trivyignore-refresh@bd35ac9d993a9693c8b189b65aa6922b77058a59 # unreleased: PR #17, move to v1.5.0
         with:
           github-token: ${{ steps.token.outputs.token }}
-          images: ${{ steps.latest.outputs.image }}
+          images: ${{ steps.latest.outputs.images }}
           window-days: "10"
           extend-days: "30"
           commit-message: "ci(release): refresh the expiring Trivy exceptions"
