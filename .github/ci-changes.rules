@@ -28,6 +28,7 @@ none  LICENSE
 none  .coderabbit.yaml
 none  .trivyignore.yaml
 none  .pre-commit-config.yaml
+none  .license-headers.conf
 none  .editorconfig
 none  .gitignore
 none  .markdownlint-cli2.yaml
