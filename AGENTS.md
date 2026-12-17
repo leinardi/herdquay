@@ -60,7 +60,7 @@ Makefile.
 | `tests/` | `smoke.sh` and `supervision.sh` (CI), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the wiring of `ci.yaml`'s skips, and a rule for every tracked file; a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
 | `docs/` | operations, security, dev environment, updating, Docker access, deployment, devbox comparison; `herdr-api.schema.json` (Herdr's API at the pinned version) |
 | `.github/workflows/pre-commit-warmup.yaml` | refreshes the pre-commit cache on `main` (hook config change, weekly) and prunes the older entries |
-| `scripts/check-license-headers.sh` | the MIT license-header check, an always-run pre-commit hook ([License headers](#license-headers)) |
+| `.license-headers.conf` | which files carry the MIT header, for make-common's `check-license-headers` pre-commit hook ([License headers](#license-headers)) |
 | `droast.toml`, `.dclintrc`, `.dockerignore` | Dockerfile and Compose lint rules, and the build context's exclusions |
 | `.agents/skills/` | project skills; `.claude/skills` is a symlink to it |
 
@@ -142,11 +142,11 @@ Shared by every `leinardi/*` repository.
 Every code file carries the MIT header, with the year the file was first committed:
 `git log --diff-filter=A --follow --format=%ad --date=format:%Y -- <file> | tail -1`. Governed:
 shell scripts, Dockerfiles, the Makefile and the repo-local `.mk` fragments; never YAML, JSON or
-Markdown. `scripts/check-license-headers.sh`, an always-run pre-commit hook, fails on a governed
-file without it. The make-common files and `scripts/bootstrap-mk-common.sh` carry make-common's own
-header and are exempt. Copy the header from any governed file; the IntelliJ copyright profile in
-`.idea/copyright/` (MIT) adds it to new files. A file adapted from rozsival/devbox (MIT) also keeps
-devbox's copyright line.
+Markdown. make-common's always-run `check-license-headers` pre-commit hook, configured in
+`.license-headers.conf`, fails on a governed file without it. The make-common files and
+`scripts/bootstrap-mk-common.sh` carry make-common's own header and are exempt. Copy the header from
+any governed file; the IntelliJ copyright profile in `.idea/copyright/` (MIT) adds it to new files.
+A file adapted from rozsival/devbox (MIT) also keeps devbox's copyright line.
 
 ## Markdown
 
@@ -202,7 +202,7 @@ Run before considering an edit done. `make check` applies to every row.
 | `.pre-commit-config.yaml` | `make check`; a hook that needs a system tool also gets it in `ci.yaml`'s `pre-commit-all` |
 | `Makefile`, the `.mk/*.mk` files in `MK_LOCAL_FILES` | `make check` (checkmake), `make help` |
 | `scripts/bootstrap-mk-common.sh`, the make-common `.mk` files | never by hand: port the change to make-common, then `make mk-common-update` and `make help` |
-| `scripts/check-license-headers.sh` | `make check` (shellcheck and the hook itself); strip one governed file's header and confirm the check names it |
+| `.license-headers.conf` | `make check` (the hook itself); strip one governed file's header and confirm the check names it |
 | `Dockerfile`, `droast.toml`, `container/**` | `make check` (droast, shellcheck, license headers); gh-composite-actions' `check-pinned-bases/check-pinned-bases.sh Dockerfile`; `make image-build image-test image-release-smoke`; keep `docs/updating.md` and `docs/dev-environment.md` in step |
 | `tests/**`, `scripts/local-secrets.sh` | `make image-test image-release-smoke` |
 | `compose*.yaml`, `.dclintrc` | `make check` (dclint) |
