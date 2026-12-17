@@ -50,6 +50,7 @@ the same automated tests, and the release relies on them ([release.md](release.m
 | `DOCKER_CLI_VERSION`, `DOCKER_BUILDX_VERSION`, `DOCKER_COMPOSE_VERSION` | Docker's apt signature, key fingerprint `DOCKER_SIGNER_FINGERPRINT` | `make check-updates` reads Docker's Ubuntu `resolute` `Packages` index |
 | `DOCKER_SIGNER_SHA256` (Docker's apt key file) | SHA-256, then the key's fingerprint | only when the build fails on it: `curl -fsSL https://download.docker.com/linux/ubuntu/gpg \| sha256sum`, after checking the fingerprint is still `DOCKER_SIGNER_FINGERPRINT` |
 | CI's ShellCheck (`setup-shellcheck` of gh-composite-actions, its `version:` in `ci.yaml`), for droast's ShellCheck bridge | release asset digest (the action's) | bump together with the `shellcheck-py` rev in `.pre-commit-config.yaml`; a version the action has no default digest for also needs its `sha256:` input. The droast rev itself is Dependabot's |
+| CI's Python (`python-version` in `ci.yaml`, `python_version` in `pre-commit-warmup.yaml`) | `actions/setup-python`, `gha-pre-commit-reviewdog-actions` | by hand, both together: the version is part of the pre-commit cache key, and `tests/ci-gates.sh` checks that they agree |
 | `PLAYWRIGHT_VERSION` | npm | bump together with the projects' `@playwright/test` |
 | `PRE_COMMIT_VERSION` | PyPI | keep in step with the projects' CI pin |
 | Dockerfile frontend (`# syntax=docker/dockerfile:<version>@sha256:…`) | digest | by hand: `docker buildx imagetools inspect docker/dockerfile:<version>`, tag and digest together |
@@ -76,4 +77,5 @@ stale build fails at launch with a missing shared library. pre-commit's environm
 (`~/.cache/pre-commit`) are safest rebuilt too.
 
 Dependabot covers the GitHub Actions, the pre-commit hooks and the base image's digest. It cannot
-bump the `ARG` pins, which is what `make check-updates` is for.
+bump the `ARG` pins, which is what `make check-updates` is for, nor CI's Python, which nothing
+reports.

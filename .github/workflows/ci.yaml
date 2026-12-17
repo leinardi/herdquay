@@ -1,7 +1,9 @@
 name: CI
 
 # The authoritative checks run on every pull request and every push to main; the reviewdog jobs only
-# annotate pull requests. ci-result is the one check the branch ruleset requires.
+# annotate pull requests. A pull request that changes nothing the image or its tests read skips the
+# image job, as the changes job decides (.github/ci-changes.rules); a push or a dispatch always
+# builds it. ci-result is the one check the branch ruleset requires.
 on:
   pull_request:
   push:
@@ -24,9 +26,8 @@ permissions:
 jobs:
   # The authoritative lint gate: every pre-commit hook over every file. The hooks bring their own
   # tools (pre-commit installs them, droast built with the runner's Rust toolchain), except
-  # ShellCheck for droast's required bridge, which runs the pinned binary installed below, and jq for
-  # ci-gates, which the runner image has (the hook fails without it); actionlint runs the same
-  # shellcheck over the workflows' run: scripts. A hook that runs in a
+  # ShellCheck for droast's required bridge, which runs the pinned binary installed below;
+  # actionlint runs the same shellcheck over the workflows' run: scripts. A hook that runs in a
   # dedicated job instead is listed in SKIP with the job's name.
   pre-commit-all:
     runs-on: ubuntu-latest
@@ -38,12 +39,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # The id gives the resolved Python version, which is part of the cache key.
+      # An exact release, the one pre-commit-warmup.yaml names: the version is part of the cache key.
       - name: Set up Python
         id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.x"
+          python-version: "3.15.3"
 
       - name: Install pre-commit
         run: pip install --no-cache-dir pre-commit==4.6.2
@@ -52,7 +53,7 @@ jobs:
       # the runner's. The version is the shellcheck-py rev's in .pre-commit-config.yaml; the
       # action's default sha256 is that release's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: v0.11.0
 
@@ -100,6 +101,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   pre-commit-hooks:
@@ -120,7 +122,7 @@ jobs:
 
       # droast's ShellCheck bridge runs the shellcheck on PATH: the pinned one, not the runner's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: v0.11.0
 
@@ -129,6 +131,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           hooks: |
             check-merge-conflict
@@ -162,6 +165,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   shellcheck:
@@ -185,6 +189,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   yamllint:
@@ -208,6 +213,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   conventional-commits:
@@ -233,19 +239,20 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
 
-  # Decides whether the image job runs on a pull request: it is skipped only when every changed path
-  # of the checked-out merge commit is one scripts/ci-changes.sh knows to be no input of the image or
-  # its tests, so a docs-only pull request skips the build. An unknown path, or a diff the script
-  # cannot establish, builds. A push to main and a manual dispatch always build: release.yaml gates on
-  # ci-result of the exact commit it releases (require-ci-green), and only a full image job on that
-  # commit proves its image passed the suite. A skip on a push would only say "no input changed since
-  # the previous push", whose own CI may have failed.
+  # Decides whether a pull request can affect the image, from the merge commit this run checked out
+  # and the rules of its first parent, the base, so it needs both parents (fetch-depth: 2). Anything
+  # it cannot establish, a path no rule matches included, builds. A push to main and a manual
+  # dispatch always build: release.yaml gates on ci-result of the exact commit it releases
+  # (require-ci-green), and only a full image job on that commit proves its image passed the suite. A
+  # skip on a push would only say "no input changed since the previous push", whose own CI may have
+  # failed.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      image: ${{ steps.diff.outputs.image }}
+      code: ${{ steps.changes.outputs.code }}
 
     steps:
       # The merge commit and its two parents, the base and the pull request's head.
@@ -256,18 +263,19 @@ jobs:
           persist-credentials: false
 
       - name: Decide whether the image is affected
-        id: diff
-        run: scripts/ci-changes.sh "${GITHUB_EVENT_NAME}" "${GITHUB_OUTPUT}"
+        id: changes
+        uses: leinardi/gh-composite-actions/ci-changes@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
   # Builds the image and runs its automated tests: the smoke test (SSH, doctor, GitHub client
   # configuration, secrets, persistence), the supervision test (child death, bounded stop) and the
   # release's short smoke test. The release builds the same Dockerfile, default target, on the same
   # pinned base digest, and runs only the short one (docs/release.md). Every input is public (the
   # pinned ubuntu:26.04 digest and the pinned downloads), so the job needs no secret.
-  # Skipped only on an explicit false from changes on a pull request: a missing output builds.
+  # Skipped only on an explicit false from changes, which it gives on a pull request alone: a missing
+  # output or a failed changes job builds.
   image:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.image != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -280,7 +288,7 @@ jobs:
       # Every FROM pinned by digest and every download verified, before minutes of building: the
       # release runs the same check, so CI and the release build on the same base.
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -322,11 +330,12 @@ jobs:
           HERDQUAY_EXPECT_REVISION: ${{ github.sha }}
         run: tests/release-smoke.sh
 
-  # The single required check: green only when every gating job succeeded (scripts/ci-result.sh).
-  # conventional-commits only runs on pull requests, so it may be skipped on a push or a dispatch.
-  # image may be skipped only on a pull request whose changes job succeeded and said exactly false;
-  # any other skip, failure or cancellation fails the gate, and so does one of these four jobs
-  # missing from needs. A repository that adds a gating job adds it to needs.
+  # The single required check: green only when every gating job succeeded. GitHub counts a skipped
+  # required job as passing, so this one runs always and decides. conventional-commits only runs on
+  # pull requests, so it may be skipped on a push or a dispatch. image may be skipped only on a pull
+  # request whose changes job succeeded and said exactly false; any other skip, failure or
+  # cancellation fails the gate, and so do needs that are not exactly the jobs listed. A new gating
+  # job is added to both. tests/ci-gates.sh checks the wiring.
   ci-result:
     if: always()
     needs:
@@ -338,14 +347,9 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Check the needed jobs
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
-          IMAGE: ${{ needs.changes.outputs.image }}
-        run: scripts/ci-result.sh
+        uses: leinardi/gh-composite-actions/ci-result@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: pre-commit-all conventional-commits changes image
+          skips: conventional-commits:non-pr image:code

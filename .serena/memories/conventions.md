@@ -7,7 +7,7 @@ Shell:
 - Tests: avoid `cmd | grep -q` under pipefail (SIGPIPE flips the result); capture output then `grep <<<"${out}"`. Use bash's `test -r`, not `/usr/bin/test` (Ubuntu 26.04 Rust coreutils ignore ACLs).
 - License header governed for shell, Dockerfiles, Makefile, local `.mk`; never YAML/JSON/Markdown.
 
-Workflows: actions pinned by full SHA with `# vX.Y.Z`; top-level `permissions: contents: read`; `${{ }}` only via `env:`; files `.yaml`; new gating job goes into `ci-result` needs.
+Workflows: actions pinned by full SHA with `# vX.Y.Z`; top-level `permissions: contents: read`; `${{ }}` only via `env:`; files `.yaml`; new gating job goes into `ci-result`'s `needs` and `jobs` input; job skips only via `.github/ci-changes.rules` (gh-composite-actions `ci-changes`), new top-level files need a rule (`tests/ci-gates.sh`).
 
 Markdown: prose wrapped at 100 cols; never wrap tables, code blocks, link targets.
 

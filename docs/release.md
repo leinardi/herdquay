@@ -172,10 +172,10 @@ the same inputs, and the `ci-green` job pins that to the commit being released:
   the release's own SHA, on `main`, and its `ci-result` job must have passed on the run's newest
   attempt.
 - **The image was built and tested on that commit.** `ci-result` needs the `image` job, which
-  builds the image and runs both suites and the release's smoke test. Its `changes` filter only
+  builds the image and runs both suites and the release's smoke test. The `changes` job only
   skips the build on a pull request whose every changed path is known to be no input of the image or
-  its tests (`scripts/ci-changes.sh`; an unknown path builds), and `ci-result` accepts the skip on
-  a pull request only (`scripts/ci-result.sh`). A push to `main` and a dispatch always build,
+  its tests (`.github/ci-changes.rules`; a path no rule matches builds), and `ci-result` accepts the
+  skip on a pull request only. A push to `main` and a dispatch always build,
   because a skip there would only say "nothing changed since the previous push", whose own CI may
   have failed, and would prove nothing about this commit.
 - **The same build.** CI and the release build the same Dockerfile, its default target, from the
