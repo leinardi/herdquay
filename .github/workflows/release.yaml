@@ -158,11 +158,11 @@ jobs:
       # GitHub's release downloads fail.
       - name: Install svu
         if: github.event_name == 'workflow_dispatch' && inputs.version == ''
-        uses: leinardi/gh-composite-actions/setup-svu@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-svu@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Resolve the version to release
         id: version
-        uses: leinardi/gh-composite-actions/release-version@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/release-version@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || needs.dependabot.outputs.version }}
 
@@ -195,7 +195,7 @@ jobs:
 
     steps:
       - name: Require CI green on this commit
-        uses: leinardi/gh-composite-actions/require-ci-green@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           accepted-events: push
 
@@ -242,7 +242,7 @@ jobs:
       # Every FROM pinned by digest and every download verified (the same check
       # CI runs), so the release builds on the base CI tested.
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       # The base the final image is built on: the line the release notes carry. The provenance check below asserts the build
       # really used it.
@@ -281,7 +281,7 @@ jobs:
       # docs/release.md describes each mode.
       - name: Decide the release mode
         id: mode
-        uses: leinardi/gh-composite-actions/release-mode@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/release-mode@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           tag: ${{ needs.guard.outputs.tag }}
           image: ${{ env.IMAGE_REPO }}
@@ -325,6 +325,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: network=host
+          # Nothing this job runs comes from the Actions cache, which other jobs can write.
+          cache-binary: false
 
       # The image is built once, into a registry that lives and dies with this
       # job, and only the digest that was tested and scanned is copied to GHCR. A
@@ -466,7 +468,7 @@ jobs:
       # pinned.
       - name: Scan the platform image
         if: steps.mode.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/trivy-gate@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           image: ${{ env.LOCAL_IMAGE }}@${{ steps.platform.outputs.digest }}
           platform: ${{ env.PLATFORMS }}
@@ -659,7 +661,7 @@ jobs:
         id: reuse-scan
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'reuse' }}
         continue-on-error: true
-        uses: leinardi/gh-composite-actions/trivy-gate@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           image: ${{ env.IMAGE_REPO }}@${{ steps.sign.outputs.digest }}
           platform: ${{ env.PLATFORMS }}
