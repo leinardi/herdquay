@@ -58,7 +58,7 @@ jobs:
       # base's newer digest. Trivy is its latest release,
       # never pinned, so every scan runs the newest checks.
       - name: Scan the latest release
-        uses: leinardi/gh-composite-actions/trivy-gate@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           image: ${{ env.IMAGE_REPO }}@${{ steps.latest.outputs.digest }}
           platform: ${{ env.PLATFORMS }}
@@ -117,7 +117,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Refresh the .trivyignore.yaml exceptions
-        uses: leinardi/gh-composite-actions/trivyignore-refresh@ae1563bd635de8e70b9b3f407aa8e04abc45f394 # v1.5.0
+        uses: leinardi/gh-composite-actions/trivyignore-refresh@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           github-token: ${{ steps.token.outputs.token }}
           images: ${{ steps.latest.outputs.images }}

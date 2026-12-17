@@ -29,17 +29,16 @@ make help                # lists every target
 
 Before calling a change done, run `make check`: checkmake, actionlint, markdownlint, shellcheck,
 prettier, yamllint, dclint, droast (Dockerfile Roast), the license headers and the CI gates
-(`tests/ci-gates.sh`, which needs `jq` locally). pre-commit builds droast from source at its pinned
-rev, which needs a Rust toolchain (`cargo`) locally. Its required ShellCheck bridge runs the
-`shellcheck` on PATH, so install ShellCheck locally at the `shellcheck-py` rev's release (CI
-installs it with gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required
-check: it needs `pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`);
-`image` checks the Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke,
-supervision and release smoke tests. It may only be skipped on a pull request where `changes` found
-only paths known not to affect it: a push to `main` always builds, because the release gates on CI
-of its exact commit instead of re-running the suites
-([`docs/release.md`](docs/release.md#what-ci-proves)). The reviewdog jobs only annotate pull
-requests.
+(`tests/ci-gates.sh`). pre-commit builds droast from source at its pinned rev, which needs a Rust
+toolchain (`cargo`) locally. Its required ShellCheck bridge runs the `shellcheck` on PATH, so
+install ShellCheck locally at the `shellcheck-py` rev's release (CI installs it with
+gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required check: it needs
+`pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`); `image` checks the
+Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, supervision and release
+smoke tests. It may only be skipped on a pull request where `changes` found only paths known not to
+affect it: a push to `main` always builds, because the release gates on CI of its exact commit
+instead of re-running the suites ([`docs/release.md`](docs/release.md#what-ci-proves)). The
+reviewdog jobs only annotate pull requests.
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. Project
 targets live in the local `.mk/*.mk` files listed in `MK_LOCAL_FILES`, never as recipes in the
@@ -56,9 +55,9 @@ Makefile.
 | `container/bin/` | `herdquay-entrypoint` (supervisor), `herdquay-agents` (restore check and fallback), `herdquay-healthcheck`, `herdquay-claude-install` and `herdquay-rust-install` (installs into the home volume at start), `herdquay` (doctor), `herdquay-github` (GitHub App tokens, Git credential helper), `herdquay-gpg` (commit signing), the `gh` wrapper |
 | `container/etc/`, `container/share/`, `container/keys/` | sshd config, system gitconfig (credential helper, HTTPS rewrites), profile; seeded Herdr config; Anthropic's release key |
 | `compose.yaml`, `compose.github.yaml` | the local test harness (SSH on loopback), and its optional GitHub App key, App ID and signing key |
-| `scripts/ci-changes.sh`, `scripts/ci-result.sh` | `ci.yaml`'s decisions: whether a pull request may skip `image`, and whether the needed jobs passed |
+| `.github/ci-changes.rules` | which changed paths need the `image` job, for gh-composite-actions' `ci-changes` |
 | `scripts/local-secrets.sh`, `scripts/check-updates.sh` | the harness's ACL-provisioned secrets; the report of pins with newer releases |
-| `tests/` | `smoke.sh` and `supervision.sh` (CI), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the CI decision scripts and their wiring, a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
+| `tests/` | `smoke.sh` and `supervision.sh` (CI), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the wiring of `ci.yaml`'s skips, and a rule for every tracked file; a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
 | `docs/` | operations, security, dev environment, updating, Docker access, deployment, devbox comparison; `herdr-api.schema.json` (Herdr's API at the pinned version) |
 | `.github/workflows/pre-commit-warmup.yaml` | refreshes the pre-commit cache on `main` (hook config change, weekly) and prunes the older entries |
 | `scripts/check-license-headers.sh` | the MIT license-header check, an always-run pre-commit hook ([License headers](#license-headers)) |
@@ -79,13 +78,15 @@ Makefile.
   needs more.
 - Pass `${{ }}` expressions into `run:` scripts through `env:`, never inline them in the script.
 - Name workflow files `.yaml`, except a file whose name a trusted publisher (PyPI, npm) is bound to.
-- A new gating CI job is added to `ci-result`'s `needs`. A hook that needs a system tool gets that
-  tool installed in `pre-commit-all`; a hook that a dedicated job runs instead is listed in
-  `pre-commit-all`'s `SKIP`, with the job named in a comment.
-- **Only `scripts/ci-changes.sh` decides that a job may be skipped**, from the changed paths of the
-  checked-out merge commit. It fails closed: an unknown path, or a diff it cannot establish, runs
-  everything. `ci-result` accepts the skip only on a pull request and an explicit `false`. A path
-  joins the script's skip list only if neither the image nor its tests read it.
+- A new gating CI job is added to `ci-result`'s `needs` and to its `jobs` input. A hook that needs a
+  system tool gets that tool installed in `pre-commit-all`; a hook that a dedicated job runs instead
+  is listed in `pre-commit-all`'s `SKIP`, with the job named in a comment.
+- **Only the `changes` job decides that a job may be skipped**: gh-composite-actions' `ci-changes`,
+  from the changed paths of the checked-out merge commit and the base commit's
+  `.github/ci-changes.rules`. It fails closed: a path no rule matches, a diff it cannot establish or
+  a change of the rules themselves runs everything. `ci-result` accepts the skip only on a pull
+  request and an explicit `false`. A path gets a `none` rule only if neither the image nor its tests
+  read it, and a new top-level file needs a rule (`tests/ci-gates.sh`).
 - `README.md` is the user-facing contract: keep it in step with what the repository does.
 - **No secret ever enters the image or Git**: no SSH key, GitHub App key, token, signing key,
   Claude credential or `authorized_keys`, not even in a test or an example. They reach the
@@ -112,11 +113,12 @@ Shared by every `leinardi/*` repository.
   gate needs CI on the exact commit (see `ci.yaml`). A warm-up uses `<name>-${{ github.ref }}`,
   never a static group. The release uses the one `release` group and is never cancelled.
 - **Caches:** the default branch is the only writer, because every pull request can restore its
-  caches and the default branch cannot restore a pull request's. The pre-commit cache is saved
-  only by `pre-commit-warmup.yaml`; CI restores it with `actions/cache/restore` under the same key,
+  caches and the default branch cannot restore a pull request's. The pre-commit cache is saved only
+  by `pre-commit-warmup.yaml`; CI restores it with `actions/cache/restore` under the same key,
   `pre-commit|<OS>|<resolved Python version>|<hash of .pre-commit-config.yaml>`, so CI sets up the
-  warm-up's `python_version` and installs its pre-commit version. CI's buildx cache is
-  `scope=ci-herdquay`, written on `main` only; the release writes `scope=release-herdquay`.
+  warm-up's exact `python_version` (`tests/ci-gates.sh`) and installs its pre-commit version. CI's
+  buildx cache is `scope=ci-herdquay`, written on `main` only; the release writes
+  `scope=release-herdquay`.
 - **pre-commit** is pinned to the same version in CI, the warm-up and the
   `gha-pre-commit-reviewdog-actions` jobs (their `pre-commit-version` input).
 - **Release:** `release.yaml` is a `workflow_dispatch` with an optional `version` and a `dry_run`,
@@ -194,8 +196,8 @@ Run before considering an edit done. `make check` applies to every row.
 
 | You edited | Run |
 | --- | --- |
-| `.github/workflows/**`, `.github/dependabot.yml` | `pre-commit run actionlint --all-files`; reason through each trigger the workflow has (pull request, push, dispatch, schedule); for `release.yaml`, keep `docs/release.md` in step and dispatch a dry run once CI passed on the commit; for `ci.yaml`'s `image` and `ci-result` jobs and `changes` filter, run `tests/ci-gates.sh` and keep `docs/release.md#what-ci-proves` true |
-| `scripts/ci-changes.sh`, `scripts/ci-result.sh`, `tests/ci-gates.sh` | `tests/ci-gates.sh`, with a case for each changed decision; `make check` |
+| `.github/workflows/**`, `.github/dependabot.yml` | `pre-commit run actionlint --all-files`; reason through each trigger the workflow has (pull request, push, dispatch, schedule); for `release.yaml`, keep `docs/release.md` in step and dispatch a dry run once CI passed on the commit; for `ci.yaml`'s `changes`, `image` and `ci-result` jobs, run `tests/ci-gates.sh` and keep `docs/release.md#what-ci-proves` true |
+| `.github/ci-changes.rules`, `tests/ci-gates.sh` | `tests/ci-gates.sh`, with a negative control for each new check; keep the skip rule above and `docs/release.md#what-ci-proves` true |
 | `.trivyignore.yaml` | every entry scoped to paths, with a statement and an `expired_at` about a month out; scan `herdquay:local` with the release's Trivy command |
 | `.pre-commit-config.yaml` | `make check`; a hook that needs a system tool also gets it in `ci.yaml`'s `pre-commit-all` |
 | `Makefile`, the `.mk/*.mk` files in `MK_LOCAL_FILES` | `make check` (checkmake), `make help` |

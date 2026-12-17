@@ -7,7 +7,7 @@ You need:
 - Docker with Buildx, to build and test the image;
 - `cargo`, since pre-commit builds the Dockerfile linter (droast) from source, and a
   [`shellcheck`](https://www.shellcheck.net/) on `PATH`, which droast runs on the `RUN` scripts;
-- [`jq`](https://jqlang.org/), which the `ci-gates` hook needs to test `scripts/ci-result.sh`;
+- [`jq`](https://jqlang.org/), which the image's tests and `make check-updates` need;
 - [`pre-commit`](https://pre-commit.com/). Install the hooks once with `make pre-commit-install`:
   it installs both the `pre-commit` and the `commit-msg` hooks, so commit messages are checked
   when you commit.

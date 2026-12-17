@@ -1,0 +1,52 @@
+# What a changed path needs in CI, for gh-composite-actions' ci-changes: <outputs> <glob>, the first
+# match wins, and * matches / too. code runs the image job. A path no rule matches runs everything,
+# and tests/ci-gates.sh fails on a tracked file without a rule.
+
+# Documentation, agent and editor files, and the workflows that are not CI: neither the image nor
+# its tests read them.
+none  docs/*
+none  .agents/*
+none  .claude/*
+none  .serena/*
+none  .idea/*
+none  .github/ISSUE_TEMPLATE/*
+none  .github/PULL_REQUEST_TEMPLATE.md
+none  .github/CODEOWNERS
+none  .github/dependabot.yml
+none  .github/workflows/release.yaml
+none  .github/workflows/scheduled-scan.yaml
+none  .github/workflows/pre-commit-warmup.yaml
+
+# The root's Markdown by name: *.md would also match a file of the image.
+none  AGENTS.md
+none  CONTRIBUTING.md
+none  README.md
+none  SECURITY.md
+none  LICENSE
+
+# What pre-commit-all reads on every run, and the scan's exceptions.
+none  .coderabbit.yaml
+none  .trivyignore.yaml
+none  .pre-commit-config.yaml
+none  .editorconfig
+none  .gitignore
+none  .markdownlint-cli2.yaml
+none  .prettierignore
+none  .prettierrc.json
+none  .yamllint.yaml
+none  .dclintrc
+none  checkmake.ini
+
+# The image, its build context, its tests and the harness, and what runs them.
+code  Dockerfile
+code  .dockerignore
+code  droast.toml
+code  container/*
+code  tests/*
+code  scripts/*
+code  compose.yaml
+code  compose.github.yaml
+code  Makefile
+code  .mk/*
+code  .github/workflows/ci.yaml
+code  .github/ci-changes.rules
