@@ -40,8 +40,10 @@ Read every changed file in full, the files that call or document it, and the sta
   events need to report.
 - `ci-result` is the one required check. A gating job missing from its `needs` gates nothing; a
   result other than `success` may pass it only for `conventional-commits`, skipped off pull
-  requests. `pre-commit-all` installs every tool its hooks need, and its `SKIP` lists only hooks a
-  dedicated job runs.
+  requests, and `image`, skipped on a pull request whose `changes` job said exactly `false`. A skip
+  decided anywhere but `scripts/ci-changes.sh`, or a path on its skip list that the image or its
+  tests read, is a finding. `pre-commit-all` installs every tool its hooks need, and its `SKIP`
+  lists only hooks a dedicated job runs.
 - A release or other writing workflow refuses to run from anything but the default branch.
 - Reason through every trigger a changed workflow has: pull request, push, dispatch, schedule.
 

@@ -24,8 +24,9 @@ permissions:
 jobs:
   # The authoritative lint gate: every pre-commit hook over every file. The hooks bring their own
   # tools (pre-commit installs them, droast built with the runner's Rust toolchain), except
-  # ShellCheck for droast's required bridge, which runs the pinned binary installed below;
-  # actionlint runs the same shellcheck over the workflows' run: scripts. A hook that runs in a
+  # ShellCheck for droast's required bridge, which runs the pinned binary installed below, and jq for
+  # ci-gates, which the runner image has (the hook fails without it); actionlint runs the same
+  # shellcheck over the workflows' run: scripts. A hook that runs in a
   # dedicated job instead is listed in SKIP with the job's name.
   pre-commit-all:
     runs-on: ubuntu-latest
@@ -233,12 +234,13 @@ jobs:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
 
-  # Decides whether the image job runs on a pull request: only when something that goes into the
-  # image or its tests changed, so a docs-only pull request skips the build. A push to main and a
-  # manual dispatch always build: release.yaml gates on ci-result of the exact commit it releases
-  # (require-ci-green), and only a full image job on that commit proves its image passed the suite.
-  # A skip on a push would only say "no input changed since the previous push", whose own CI may
-  # have failed.
+  # Decides whether the image job runs on a pull request: it is skipped only when every changed path
+  # of the checked-out merge commit is one scripts/ci-changes.sh knows to be no input of the image or
+  # its tests, so a docs-only pull request skips the build. An unknown path, or a diff the script
+  # cannot establish, builds. A push to main and a manual dispatch always build: release.yaml gates on
+  # ci-result of the exact commit it releases (require-ci-green), and only a full image job on that
+  # commit proves its image passed the suite. A skip on a push would only say "no input changed since
+  # the previous push", whose own CI may have failed.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -246,48 +248,26 @@ jobs:
       image: ${{ steps.diff.outputs.image }}
 
     steps:
+      # The merge commit and its two parents, the base and the pull request's head.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
           persist-credentials: false
 
-      - name: List the changed paths
+      - name: Decide whether the image is affected
         id: diff
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          image_paths='^(Dockerfile|\.dockerignore|compose[^/]*\.ya?ml|Makefile|droast\.toml|\.github/workflows/ci\.yaml)$|^(container|tests|scripts|\.mk)/'
-          if [[ ${EVENT} != pull_request ]]; then
-            echo "A ${EVENT} run always builds the image: the release gates on it."
-            echo "image=true" >>"${GITHUB_OUTPUT}"
-            exit 0
-          fi
-          base="${PR_BASE}" head="${PR_HEAD}"
-          if [[ -z ${base} || ${base} =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            echo "No comparable base: building the image."
-            echo "image=true" >>"${GITHUB_OUTPUT}"
-            exit 0
-          fi
-          changed="$(git diff --name-only "${base}" "${head}")"
-          if grep -Eq "${image_paths}" <<<"${changed}"; then
-            echo "image=true" >>"${GITHUB_OUTPUT}"
-          else
-            echo "No image input changed: the image job is skipped."
-            echo "image=false" >>"${GITHUB_OUTPUT}"
-          fi
+        run: scripts/ci-changes.sh "${GITHUB_EVENT_NAME}" "${GITHUB_OUTPUT}"
 
   # Builds the image and runs its automated tests: the smoke test (SSH, doctor, GitHub client
   # configuration, secrets, persistence), the supervision test (child death, bounded stop) and the
   # release's short smoke test. The release builds the same Dockerfile, default target, on the same
   # pinned base digest, and runs only the short one (docs/release.md). Every input is public (the
   # pinned ubuntu:26.04 digest and the pinned downloads), so the job needs no secret.
+  # Skipped only on an explicit false from changes on a pull request: a missing output builds.
   image:
     needs: changes
-    if: needs.changes.outputs.image == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.image != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -342,11 +322,11 @@ jobs:
           HERDQUAY_EXPECT_REVISION: ${{ github.sha }}
         run: tests/release-smoke.sh
 
-  # The single required check: green only when every gating job succeeded. conventional-commits
-  # only runs on pull requests, so it may be skipped on a push or a dispatch. image may be skipped
-  # only when changes succeeded and said no image input changed, which it says on pull requests
-  # only; any other skip, failure or cancellation fails the gate. A repository that adds a gating
-  # job adds it to needs.
+  # The single required check: green only when every gating job succeeded (scripts/ci-result.sh).
+  # conventional-commits only runs on pull requests, so it may be skipped on a push or a dispatch.
+  # image may be skipped only on a pull request whose changes job succeeded and said exactly false;
+  # any other skip, failure or cancellation fails the gate, and so does one of these four jobs
+  # missing from needs. A repository that adds a gating job adds it to needs.
   ci-result:
     if: always()
     needs:
@@ -358,35 +338,14 @@ jobs:
     timeout-minutes: 5
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check the needed jobs
         env:
           NEEDS: ${{ toJSON(needs) }}
           EVENT: ${{ github.event_name }}
-        run: |
-          set -euo pipefail
-          failed="$(jq -r --arg event "${EVENT}" --argjson needs "${NEEDS}" '
-            to_entries[]
-            | select(.value.result != "success")
-            | select(
-                (
-                  $event != "pull_request"
-                  and .key == "conventional-commits"
-                  and .value.result == "skipped"
-                ) | not
-              )
-            | select(
-                (
-                  .key == "image"
-                  and .value.result == "skipped"
-                  and $needs.changes.result == "success"
-                  and $needs.changes.outputs.image == "false"
-                ) | not
-              )
-            | "\(.key): \(.value.result)"
-          ' <<<"${NEEDS}")"
-          if [[ -n "${failed}" ]]; then
-            echo "::error::Needed jobs did not succeed:"
-            echo "${failed}"
-            exit 1
-          fi
-          echo "Every needed job succeeded."
+          IMAGE: ${{ needs.changes.outputs.image }}
+        run: scripts/ci-result.sh
