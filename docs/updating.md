@@ -77,3 +77,5 @@ stale build fails at launch with a missing shared library. pre-commit's environm
 
 Dependabot covers the GitHub Actions, the pre-commit hooks and the base image's digest. It cannot
 bump the `ARG` pins, which is what `make check-updates` is for.
+
+Throwaway line: checks that a docs-only pull request skips the image.
