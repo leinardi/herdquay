@@ -21,3 +21,5 @@ an attacker gains.
 This is a project maintained in spare time, so reports are handled on a best-effort basis. You will
 get an answer in the advisory, and the fix, once released, is credited there unless you prefer
 otherwise.
+
+<!-- Throwaway change for a CI check. -->
