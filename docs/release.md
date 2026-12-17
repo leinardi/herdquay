@@ -173,9 +173,11 @@ the same inputs, and the `ci-green` job pins that to the commit being released:
   attempt.
 - **The image was built and tested on that commit.** `ci-result` needs the `image` job, which
   builds the image and runs both suites and the release's smoke test. Its `changes` filter only
-  skips the build on a pull request that touches no image input. A push to `main` and a dispatch
-  always build, because a skip there would only say "nothing changed since the previous push",
-  whose own CI may have failed, and would prove nothing about this commit.
+  skips the build on a pull request whose every changed path is known to be no input of the image or
+  its tests (`scripts/ci-changes.sh`; an unknown path builds), and `ci-result` accepts the skip on
+  a pull request only (`scripts/ci-result.sh`). A push to `main` and a dispatch always build,
+  because a skip there would only say "nothing changed since the previous push", whose own CI may
+  have failed, and would prove nothing about this commit.
 - **The same build.** CI and the release build the same Dockerfile, its default target, from the
   same context (`.dockerignore` keeps `.git`, docs and tests out). The build arguments differ only
   in what the labels say (`VERSION`, `REVISION`, `CREATED`) and `SOURCE_DATE_EPOCH`; the release

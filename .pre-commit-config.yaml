@@ -71,6 +71,14 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      # The scripts that decide which CI jobs may be skipped, and how ci.yaml calls them. Needs jq.
+      - id: ci-gates
+        name: CI gates
+        entry: tests/ci-gates.sh
+        language: system
+        pass_filenames: false
+        files: ^(scripts/ci-(changes|result)\.sh|tests/ci-gates\.sh|\.github/workflows/ci\.yaml|\.pre-commit-config\.yaml)$
+        stages: [pre-commit]
   - repo: https://github.com/adrienverge/yamllint
     rev: v1.38.0
     hooks:
