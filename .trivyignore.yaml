@@ -5,8 +5,9 @@
 # the finding fails the scans again. Each entry is scoped to the paths it was found in, so the same
 # CVE in a tool added later still fails.
 #
-# The entries below are fixed in a dependency but not yet in a release of the tool that bundles it:
-# the pinned version is the latest, or one held back on purpose (docs/updating.md). Review them
+# The entries below are fixed in a dependency but not yet in a release of the tool, or the base
+# image, that bundles it: the pinned version is the latest, or one held back on purpose
+# (docs/updating.md). Review them
 # when they expire: bump the tool if a fixed release is out, otherwise extend the date. Extend it by
 # about a month, not two weeks: the weekly scheduled scan fails as soon as one entry expires.
 vulnerabilities:
@@ -107,228 +108,99 @@ vulnerabilities:
     statement: >-
       github.com/moby/go-archive in docker-buildx 0.39.1, Docker's latest Ubuntu package.
     expired_at: 2027-01-19
+  - id: CVE-2026-150246
+    purls:
+      - pkg:deb/ubuntu/login.defs@4.17.4-2ubuntu3?arch=all&distro=ubuntu-26.04&epoch=1
+      - pkg:deb/ubuntu/passwd@4.17.4-2ubuntu3?arch=amd64&distro=ubuntu-26.04&epoch=1
+    statement: >-
+      shadow 1:4.17.4-2ubuntu3 in the pinned ubuntu:26.04 digest, the latest; the fix
+      (1:4.17.4-2ubuntu3.2) is in resolute-security, and a rebuild of the base brings it.
+    expired_at: 2027-01-19
+  # Go 1.27.5 and golang.org/x/net 0.64.0 fix the next six; none of these binaries' latest
+  # releases is built with them yet.
+  - id: CVE-2026-97044
+    paths: &go-1-27-5-paths
+      - usr/bin/pebble
+      - usr/libexec/docker/cli-plugins/docker-buildx
+      - usr/libexec/docker/cli-plugins/docker-compose
+      - usr/local/bin/chezmoi
+      - usr/local/bin/golangci-lint
+      - usr/local/bin/goreleaser
+      - usr/local/bin/terraform-docs
+      - usr/local/bin/tflint
+      - usr/local/bin/tofu
+      - usr/local/bin/trivy
+    statement: >-
+      Go standard library or golang.org/x/net the binary was built with. pebble ships in the
+      pinned ubuntu:26.04 digest, the latest; docker-buildx 0.39.1 and docker-compose 5.8.1 are
+      Docker's latest Ubuntu packages; chezmoi 2.75.0, golangci-lint 2.16.0, goreleaser 2.20.6,
+      terraform-docs 0.25.1, tflint 0.66.0, tofu 1.13.12 and trivy 0.77.0 are the latest releases.
+    expired_at: 2027-01-19
+  - id: CVE-2026-97047
+    paths: *go-1-27-5-paths
+    statement: Go standard library or golang.org/x/net (see CVE-2026-97044).
+    expired_at: 2027-01-19
+  - id: CVE-2026-97048
+    paths: &go-stdlib-paths
+      - usr/bin/pebble
+      - usr/libexec/docker/cli-plugins/docker-buildx
+      - usr/libexec/docker/cli-plugins/docker-compose
+      - usr/local/bin/golangci-lint
+      - usr/local/bin/goreleaser
+      - usr/local/bin/terraform-docs
+      - usr/local/bin/tflint
+      - usr/local/bin/trivy
+    statement: Go standard library the binary was built with (see CVE-2026-97044).
+    expired_at: 2027-01-19
+  - id: CVE-2026-97049
+    paths: *go-stdlib-paths
+    statement: Go standard library the binary was built with (see CVE-2026-97044).
+    expired_at: 2027-01-19
+  - id: CVE-2026-97053
+    paths: *go-stdlib-paths
+    statement: Go standard library the binary was built with (see CVE-2026-97044).
+    expired_at: 2027-01-19
+  - id: CVE-2026-97050
+    paths:
+      - usr/bin/pebble
+      - usr/libexec/docker/cli-plugins/docker-buildx
+      - usr/libexec/docker/cli-plugins/docker-compose
+      - usr/local/bin/golangci-lint
+      - usr/local/bin/goreleaser
+      - usr/local/bin/terraform-docs
+      - usr/local/bin/trivy
+    statement: Go standard library the binary was built with (see CVE-2026-97044).
+    expired_at: 2027-01-19
   - id: CVE-2026-78661
     paths:
       - usr/libexec/docker/cli-plugins/docker-compose
-      - usr/local/bin/goreleaser
-      - usr/local/bin/terraform-docs
-      - usr/local/bin/tflint
       - usr/local/bin/tofu
-      - usr/local/bin/trivy
     statement: >-
-      golang.org/x/net the binary was built with. docker-compose 5.8.1 is Docker's latest Ubuntu
-      package; goreleaser, terraform-docs, tflint, tofu and trivy are held at the projects' versions.
-    expired_at: 2027-01-19
-  - id: CVE-2026-111943
-    paths: &go-stdlib-paths
-      - usr/local/bin/golangci-lint
-      - usr/local/bin/goreleaser
-      - usr/local/bin/terraform-docs
-    statement: >-
-      Go standard library the binary was built with: golangci-lint 2.15.0 (Go 1.27.0), goreleaser
-      2.18.1 (Go 1.27.1) and terraform-docs 0.22.0 (Go 1.25.8), each held at the projects' versions.
-    expired_at: 2027-01-19
-  - id: CVE-2026-78667
-    paths: *go-stdlib-paths
-    statement: Go standard library the binary was built with (see CVE-2026-111943).
-    expired_at: 2027-01-19
-  - id: CVE-2026-97031
-    paths: *go-stdlib-paths
-    statement: Go standard library the binary was built with (see CVE-2026-111943).
+      golang.org/x/net the binary was built with: docker-compose 5.8.1 is Docker's latest Ubuntu
+      package, tofu 1.13.12 the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-78669
-    paths:
-      - usr/local/bin/golangci-lint
-      - usr/local/bin/goreleaser
-      - usr/local/bin/terraform-docs
+    paths: &tofu-paths
       - usr/local/bin/tofu
-    statement: >-
-      Go standard library and golang.org/x/net the binary was built with (see CVE-2026-111943); tofu
-      1.13.2 is held at the OpenTofu projects' version.
+    statement: golang.org/x/net in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-116587
-    paths:
-      - usr/local/bin/goreleaser
-      - usr/local/bin/tflint
-      - usr/local/bin/tofu
-      - usr/local/bin/trivy
-    statement: >-
-      github.com/go-jose/go-jose/v4 the binary was built with; goreleaser, tflint, tofu and trivy are
-      held at the projects' versions.
+    paths: *tofu-paths
+    statement: github.com/go-jose/go-jose/v4 in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-116591
-    paths:
-      - usr/local/bin/goreleaser
-      - usr/local/bin/tofu
-      - usr/local/bin/trivy
-    statement: >-
-      github.com/klauspost/compress the binary was built with; goreleaser, tofu and trivy are held at
-      the projects' versions.
+    paths: *tofu-paths
+    statement: github.com/klauspost/compress in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-84445
-    paths:
-      - usr/local/bin/goreleaser
-      - usr/local/bin/terraform-docs
-      - usr/local/bin/tofu
-    statement: >-
-      google.golang.org/grpc in goreleaser, terraform-docs and tofu, each held at the projects'
-      versions.
+    paths: *tofu-paths
+    statement: google.golang.org/grpc in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-56864
-    paths: &tofu-x-mod-paths
-      - usr/local/bin/tofu
-    statement: >-
-      golang.org/x/mod in tofu 1.13.2, held at the OpenTofu projects' version.
+    paths: *tofu-paths
+    statement: golang.org/x/mod in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
   - id: CVE-2026-56865
-    paths: *tofu-x-mod-paths
-    statement: golang.org/x/mod in tofu 1.13.2, held at the OpenTofu projects' version.
-    expired_at: 2027-01-19
-  - id: CVE-2026-95839
-    paths:
-      - usr/local/bin/trivy
-    statement: github.com/containerd/containerd/v2 in trivy 0.76.1, held at the projects' version.
-    expired_at: 2027-01-19
-  - id: CVE-2026-25681
-    paths: &terraform-docs-paths
-      - usr/local/bin/terraform-docs
-    statement: >-
-      Go standard library and modules terraform-docs 0.22.0 was built with (Go 1.25.8). It is held
-      at the OpenTofu projects' version, whose module READMEs it writes.
-    expired_at: 2027-01-19
-  - id: CVE-2026-27136
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-27145
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-32280
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-32281
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-32283
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-33811
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-33814
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-33818
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39820
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39821
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39822
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39828
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39829
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39830
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39831
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39832
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39835
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-39836
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-42499
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-42504
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-42508
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-46595
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-46597
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-46600
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56851
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56852
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56853
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56854
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56858
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56859
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56860
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-56862
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: CVE-2026-84304
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
-    expired_at: 2027-01-19
-  - id: GHSA-hrxh-6v49-42gf
-    paths: *terraform-docs-paths
-    statement: terraform-docs 0.22.0 (see CVE-2026-25681).
+    paths: *tofu-paths
+    statement: golang.org/x/mod in tofu 1.13.12, the latest OpenTofu release.
     expired_at: 2027-01-19
