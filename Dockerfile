@@ -51,6 +51,21 @@ RUN curl -fsSL -o /tmp/herdr \
 	&& echo "${HERDR_SHA256}  /tmp/herdr" | sha256sum --check --strict - \
 	&& install -D -m 0755 /tmp/herdr /usr/local/bin/herdr
 
+# herdr-core, the server the Herdr desktop app connects to over SSH, next to the TUI's herdr. The
+# digest is the one https://releases.herdr.dev/core/latest.json lists (docs/updating.md). Its
+# Apache-2.0 license and its dependencies' notices ship with the binary.
+ARG HERDR_CORE_VERSION=0.1.23
+ARG HERDR_CORE_SHA256=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+RUN curl -fsSL -o /tmp/herdr-core.tar.gz \
+	"https://releases.herdr.dev/core/${HERDR_CORE_VERSION}/herdr-core-linux-x86_64.tar.gz" \
+	&& echo "${HERDR_CORE_SHA256}  /tmp/herdr-core.tar.gz" | sha256sum --check --strict - \
+	&& install -d /tmp/herdr-core \
+	&& tar -xzf /tmp/herdr-core.tar.gz -C /tmp/herdr-core herdr-core LICENSE THIRD-PARTY-NOTICES \
+	&& install -D -m 0755 /tmp/herdr-core/herdr-core /usr/local/bin/herdr-core \
+	&& install -D -m 0644 -t /usr/local/share/doc/herdr-core \
+		/tmp/herdr-core/LICENSE /tmp/herdr-core/THIRD-PARTY-NOTICES \
+	&& rm -rf /tmp/herdr-core /tmp/herdr-core.tar.gz
+
 # Go, one toolchain for every project: their go.mod lines are minimums (1.26.x), and
 # GOTOOLCHAIN=auto fetches a newer one for a module that asks for it. Digest from go.dev/dl JSON.
 ARG GO_VERSION=1.26.12
@@ -292,6 +307,7 @@ COPY --from=fetch \
 	/usr/local/bin/cargo-deny \
 	/usr/local/bin/chezmoi \
 	/usr/local/bin/herdr \
+	/usr/local/bin/herdr-core \
 	/usr/local/bin/golangci-lint \
 	/usr/local/bin/goreleaser \
 	/usr/local/bin/droast \
@@ -304,6 +320,8 @@ COPY --from=fetch \
 	/usr/local/bin/uvx \
 	/usr/local/bin/yq \
 	/usr/local/bin/
+
+COPY --from=fetch /usr/local/share/doc/herdr-core /usr/local/share/doc/herdr-core
 
 # Toolchain commands on the default PATH too, which non-login SSH commands use.
 RUN ln -s /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/bin/ \
@@ -348,7 +366,14 @@ COPY container/npmrc /opt/node/etc/npmrc
 # Only these paths: a chmod copies a file into a new layer, and /usr/local/bin also holds the big
 # binaries from the fetch stage.
 RUN chmod -R go-w /etc/ssh /etc/gitconfig /etc/profile.d/herdquay.sh /usr/local/share/herdquay \
-		/opt/node/etc/npmrc /usr/local/bin/gh /usr/local/bin/herdquay /usr/local/bin/herdquay-*
+		/opt/node/etc/npmrc /usr/local/bin/gh /usr/local/bin/hc /usr/local/bin/herdquay \
+		/usr/local/bin/herdquay-*
+
+# No machine ID: apt gives every build another one, and herdr-core forgets every terminal, and gets a
+# new identity that its paired clients refuse, when the saved ID and the current one differ. With an
+# empty file it keeps both. After the last apt step.
+RUN truncate --size 0 /etc/machine-id \
+	&& rm -f /var/lib/dbus/machine-id
 
 # Nothing in the image may raise a process's privileges: Docker Swarm ignores no-new-privileges,
 # and a setuid root binary (su, mount, passwd) would still run as UID 0 there, without

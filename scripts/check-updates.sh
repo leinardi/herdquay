@@ -71,6 +71,9 @@ check_github() {
 
 echo "Release binaries"
 check_github herdr herdrdev/herdr HERDR_VERSION herdr-linux-x86_64
+core="$(curl -fsSL https://releases.herdr.dev/core/latest.json 2>/dev/null || true)"
+report herdr-core "$(pinned HERDR_CORE_VERSION)" "$(jq -r '.version // empty' <<<"${core}" 2>/dev/null)" \
+	"HERDR_CORE_SHA256=$(jq -r '.targets["linux-x86_64"].sha256 // empty' <<<"${core}" 2>/dev/null); herdquay relies on core's start.lock and core.lock: run image-test"
 check_github cargo-deny EmbarkStudios/cargo-deny CARGO_DENY_VERSION 'cargo-deny-{v}-x86_64-unknown-linux-musl.tar.gz'
 check_github chezmoi twpayne/chezmoi CHEZMOI_VERSION chezmoi-linux-amd64
 check_github gh cli/cli GH_VERSION 'gh_{v}_linux_amd64.tar.gz'

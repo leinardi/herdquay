@@ -59,7 +59,7 @@ start_container "${name}" "${name}-home"
 wait_healthy "${name}"
 pass "container healthy (sshd on 2222, Herdr server running)"
 
-out="$(in_ssh "${name}" 'herdr --version && gh --version && go version && node --version')" ||
+out="$(in_ssh "${name}" 'herdr --version && hc --version && gh --version && go version && node --version')" ||
 	die "the tools do not run over SSH"
 pass "SSH login runs the tools: $(tr '\n' ';' <<<"${out}")"
 

@@ -36,6 +36,7 @@ the same automated tests, and the release relies on them ([release.md](release.m
 | --- | --- | --- |
 | Base image (`FROM ubuntu:26.04@sha256:… AS base`) | index digest (Docker Official Image) | Dependabot's `docker` entry proposes each rebuild's digest as `fix(deps)`; by hand, the `Digest:` of `docker buildx imagetools inspect ubuntu:26.04` |
 | `HERDR_VERSION`, `HERDR_SHA256` | release asset digest (Herdr publishes no checksum file or signature) | `make check-updates` prints the digest |
+| `HERDR_CORE_VERSION`, `HERDR_CORE_SHA256` | SHA-256 | `make check-updates`, from `https://releases.herdr.dev/core/latest.json`; `herdquay-entrypoint` relies on core's `start.lock` and `core.lock`, which are no documented interface, so read the release notes and run `make image-test` |
 | `CLAUDE_VERSION` (a minimum) | GPG signature of the release manifest, then the binary's checksum in it, both at first start | the stable channel, `https://downloads.claude.ai/claude-code-releases/stable`; Claude Code updates itself in between, so bump it only to raise the floor |
 | `CLAUDE_SIGNER_FINGERPRINT`, `container/keys/claude-code.asc` | pinned fingerprint | only when Anthropic rotates its release key: compare the new fingerprint with the [setup docs](https://code.claude.com/docs/en/setup) before replacing both |
 | `GO_VERSION`, `GO_SHA256` | SHA-256 | `https://go.dev/dl/?mode=json&include=all`; stay on the projects' minor line |
