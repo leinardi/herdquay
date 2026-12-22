@@ -25,7 +25,7 @@ stable over a missing rustup or a default toolchain below the floor.
 ```bash
 make check-updates                          # lists every pin with a newer upstream release
 # edit the ARG (and its digest) in the Dockerfile
-make image-build image-test                 # smoke and supervision tests
+make image-build image-test                 # smoke, core and supervision tests
 make check                                  # droast and the rest
 ```
 

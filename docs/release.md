@@ -13,7 +13,7 @@ page is why it is shaped that way.
   BuildKit provenance in its index, a
   [build provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations)
   and a keyless [cosign](https://docs.sigstore.dev/) signature made with the release workflow's own
-  OIDC identity. Before the version was tagged, CI had passed on the commit (the full smoke and
+  OIDC identity. Before the version was tagged, CI had passed on the commit (the full smoke, core and
   supervision suites, [What CI proves](#what-ci-proves)), and that exact image passed the release's
   short smoke test and a [Trivy](https://trivy.dev/) scan with no fixable `HIGH` or `CRITICAL`
   vulnerability outside [`.trivyignore.yaml`](../.trivyignore.yaml).
@@ -164,15 +164,16 @@ rebuilt index with a published one.
 
 ## What CI proves
 
-The release runs a short smoke test, not the full smoke and supervision suites (`tests/smoke.sh`,
-about 3.5 minutes, and `tests/supervision.sh`). That is sound only because CI already ran them on
-the same inputs, and the `ci-green` job pins that to the commit being released:
+The release runs a short smoke test, not the full smoke, core and supervision suites
+(`tests/smoke.sh`, about 3.5 minutes, `tests/core.sh` and `tests/supervision.sh`). That is sound
+only because CI already ran them on the same inputs, and the `ci-green` job pins that to the commit
+being released:
 
 - **The same commit.** `require-ci-green` accepts only the `push` run of `ci.yaml` whose head is
   the release's own SHA, on `main`, and its `ci-result` job must have passed on the run's newest
   attempt.
 - **The image was built and tested on that commit.** `ci-result` needs the `image` job, which
-  builds the image and runs both suites and the release's smoke test. The `changes` job only
+  builds the image and runs the three suites and the release's smoke test. The `changes` job only
   skips the build on a pull request whose every changed path is known to be no input of the image or
   its tests (`.github/ci-changes.rules`; a path no rule matches builds), and `ci-result` accepts the
   skip on a pull request only. A push to `main` and a dispatch always build,

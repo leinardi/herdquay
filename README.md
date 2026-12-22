@@ -1,12 +1,13 @@
 # HerdQuay
 
 A persistent, remotely accessible AI coding environment for a homelab: one container that runs a
-[Herdr](https://herdr.dev) server, [Claude Code](https://code.claude.com),
+[Herdr](https://herdr.dev) server and the core the Herdr desktop app connects to, [Claude Code](https://code.claude.com),
 [opencode](https://opencode.ai), an unprivileged SSH server, Git, the GitHub CLI and the
 toolchains of typical Go, Node, Python, Rust, OpenTofu and GNOME extension projects.
 
 - **Desktop (Linux, macOS):** the local Herdr client attaches to the container's Herdr server over
-  SSH, with the full interactive Claude Code terminal UI.
+  SSH, with the full interactive Claude Code terminal UI; the Herdr desktop app connects to its
+  `herdr-core` the same way.
 - **Mobile:** Claude Code [Remote Control](https://code.claude.com/docs/en/remote-control)
   continues the same live conversations from the Claude app or a browser.
 - **Persistence:** closing the desktop client leaves every session running. The home directory,
@@ -27,7 +28,7 @@ projects. Images are published to `ghcr.io/leinardi/herdquay` by the
 ```bash
 make local-secrets       # authorizes your ~/.ssh public key
 make compose-up          # builds and starts it; SSH on 127.0.0.1:2222
-make image-test          # smoke and supervision tests
+make image-test          # smoke, herdr-core and supervision tests
 ```
 
 Then connect with Herdr and log in to Claude: [docs/operations.md](docs/operations.md). For
@@ -36,7 +37,7 @@ GitHub, set up a GitHub App ([GitHub App](docs/operations.md#github-app)).
 ## Documentation
 
 - [Operations](docs/operations.md): interface, the GitHub App, commit signing, first connection,
-  restarts, `herdquay doctor`, upgrades, recovery.
+  the Herdr desktop app (herdr-core), restarts, `herdquay doctor`, upgrades, recovery.
 - [Security model](docs/security.md): boundaries, secrets, accepted risks, supply chain.
 - [Development environment](docs/dev-environment.md): the toolchains, what does not run
   inside.

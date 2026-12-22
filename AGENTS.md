@@ -3,7 +3,8 @@
 ## What this is
 
 HerdQuay: a Docker image for a persistent, remotely accessible AI coding environment in the owner's
-homelab. One container runs an unprivileged sshd, a headless Herdr server, Claude Code (with
+homelab. One container runs an unprivileged sshd, a headless Herdr server, herdr-core (for the
+Herdr desktop app), Claude Code (with
 Remote Control on its interactive sessions), opencode, Git, the GitHub CLI and the toolchains of
 the owner's projects. [`README.md`](README.md) is the user-facing contract.
 
@@ -20,7 +21,7 @@ make check-stage         # pre-commit on the staged files only
 make pre-commit-install  # installs the pre-commit and commit-msg hooks
 make mk-common-update    # refresh the shared .mk snippets from leinardi/make-common@v1
 make image-build         # builds herdquay:local
-make image-test          # smoke + supervision tests against the built image
+make image-test          # smoke + core + supervision tests against the built image
 make image-release-smoke # the release's short smoke test against the built image
 make compose-up          # the local harness on 127.0.0.1:2222 (make local-secrets first)
 make check-updates       # pins with a newer upstream release
@@ -34,7 +35,7 @@ toolchain (`cargo`) locally. Its required ShellCheck bridge runs the `shellcheck
 install ShellCheck locally at the `shellcheck-py` rev's release (CI installs it with
 gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required check: it needs
 `pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`); `image` checks the
-Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, supervision and release
+Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, core, supervision and release
 smoke tests. It may only be skipped on a pull request where `changes` found only paths known not to
 affect it: a push to `main` always builds, because the release gates on CI of its exact commit
 instead of re-running the suites ([`docs/release.md`](docs/release.md#what-ci-proves)). The
@@ -52,12 +53,12 @@ Makefile.
 | `.github/workflows/ci.yaml` | `pre-commit-all`, `conventional-commits`, `changes`, `image` and the `ci-result` aggregator; the reviewdog jobs on pull requests |
 | `.github/workflows/release.yaml`, `scheduled-scan.yaml`, `.trivyignore.yaml` | the dispatched release (`guard`, `ci-green`, `release`: image to GHCR, attested, signed; [`docs/release.md`](docs/release.md)), the weekly scan of `:latest` with a pull request refreshing the exceptions about to expire (`trivyignore-refresh`), and the scans' accepted findings |
 | `Dockerfile` | the image: a digest-pinned Ubuntu 26.04 `base` stage, a `fetch` stage that downloads and verifies every non-apt artifact, then the final stage on the same base |
-| `container/bin/` | `herdquay-entrypoint` (supervisor), `herdquay-agents` (restore check and fallback), `herdquay-healthcheck`, `herdquay-claude-install` and `herdquay-rust-install` (installs into the home volume at start), `herdquay` (doctor), `herdquay-github` (GitHub App tokens, Git credential helper), `herdquay-gpg` (commit signing), the `gh` wrapper |
-| `container/etc/`, `container/share/`, `container/keys/` | sshd config, system gitconfig (credential helper, HTTPS rewrites), profile; seeded Herdr config; Anthropic's release key |
+| `container/bin/` | `herdquay-entrypoint` (supervisor), `herdquay-agents` (restore check and fallback, and `verify-core`, herdr-core's resume check), `hc` (runs the first `herdr-core` on PATH), `herdquay-healthcheck`, `herdquay-claude-install` and `herdquay-rust-install` (installs into the home volume at start), `herdquay` (doctor), `herdquay-github` (GitHub App tokens, Git credential helper), `herdquay-gpg` (commit signing), the `gh` wrapper |
+| `container/etc/`, `container/share/`, `container/keys/` | sshd config, system gitconfig (credential helper, HTTPS rewrites), profile; seeded Herdr config, `core.sh` (the managed herdr-core's root and endpoint); Anthropic's release key |
 | `compose.yaml`, `compose.github.yaml` | the local test harness (SSH on loopback), and its optional GitHub App key, App ID and signing key |
 | `.github/ci-changes.rules` | which changed paths need the `image` job, for gh-composite-actions' `ci-changes` |
 | `scripts/local-secrets.sh`, `scripts/check-updates.sh` | the harness's ACL-provisioned secrets; the report of pins with newer releases |
-| `tests/` | `smoke.sh` and `supervision.sh` (CI), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the wiring of `ci.yaml`'s skips, and a rule for every tracked file; a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
+| `tests/` | `smoke.sh`, `core.sh` (herdr-core) and `supervision.sh` (CI), `osc7577-stub.sh` (a stand-in agent that reports how to resume it), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the wiring of `ci.yaml`'s skips, and a rule for every tracked file; a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
 | `docs/` | operations, security, dev environment, updating, Docker access, deployment, devbox comparison; `herdr-api.schema.json` (Herdr's API at the pinned version) |
 | `.github/workflows/pre-commit-warmup.yaml` | refreshes the pre-commit cache on `main` (hook config change, weekly) and prunes the older entries |
 | `.license-headers.conf` | which files carry the MIT header, for make-common's `check-license-headers` pre-commit hook ([License headers](#license-headers)) |
