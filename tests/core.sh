@@ -424,6 +424,9 @@ grep -qx "failed could not replace the herdr-core in ~/.local/bin: running the i
 	die "the failed step is not recorded: $(core_setup "${name}")"
 [[ $(serves "${name}" | cut -d' ' -f3) == /usr/local/bin/herdr-core ]] || die "the copy that could not be removed serves"
 [[ $(in_ssh "${name}" 'hc --version') == *" ${CORE_VERSION}" ]] || die "hc does not follow the image's core: $(in_ssh "${name}" 'hc --version')"
+# Found from the file itself, also when core-setup could not be written.
+grep -q "^  warn  the herdr-core in ~/.local/bin (hc ${OLDER_CORE_VERSION//./\\.}) is first on PATH" <<<"$(doctor "${name}")" ||
+	die "doctor does not warn about the copy that could not be removed"
 docker rm -f "${name}" >/dev/null
 pass "an optional setup step that fails is recorded; the image's core, SSH and Herdr start, and hc follows it"
 

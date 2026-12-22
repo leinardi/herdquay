@@ -282,6 +282,10 @@ check_core() {
 			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint}"
 			if [[ ${exe} == "${HOME}/.local/bin/herdr-core"* ]]; then
 				ok "herdr-core runs the copy in ~/.local/bin (hc machine update), newer than the image's ${image_version#hc }"
+			elif [[ -e ${HOME}/.local/bin/herdr-core || -L ${HOME}/.local/bin/herdr-core ]]; then
+				# The entrypoint could not remove it: the desktop app's connection still runs it.
+				version="$(timeout --kill-after=2 10 "${HOME}/.local/bin/herdr-core" --version 2>/dev/null)" || version="broken"
+				warn "the herdr-core in ~/.local/bin (${version}) is first on PATH but core runs the image's: the Herdr desktop app connects through that copy. Remove it"
 			fi
 		fi
 		;;
