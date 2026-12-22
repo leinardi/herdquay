@@ -301,8 +301,8 @@ About `HERDQUAY_AGENT_VERIFY_DELAY` after a start, `herdquay-agents verify-core`
 session core recorded before it (`--resume <id>`, `--session <id>`, also inside a `sh -c` wrapper)
 is live again, and writes the result to `~/.local/state/herdquay/core-status.json`: `ok`, `missing`
 with the sessions, or `unchecked` when core's private format could not be read. The doctor shows
-it. A Claude session (`--resume <id>`) with no transcript is left out: Claude cannot resume a
-conversation that never got a message.
+it. A Claude session (`claude --resume <id>`) with no transcript is left out: Claude cannot resume
+a conversation that never got a message.
 
 ## Disconnects and restarts
 

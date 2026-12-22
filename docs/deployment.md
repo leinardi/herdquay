@@ -8,7 +8,9 @@ own secret handling.
 
 - The image `ghcr.io/leinardi/herdquay:<version>`, public, so no registry login is needed. Pin a
   version (or its digest), not `:latest`, and verify it as [release.md](release.md) shows.
-- One replica: the home volume holds a single Herdr server's state.
+- One replica: the home volume holds a single Herdr server's state. An update stops the old
+  container before it starts the new one (Swarm's `update_config.order: stop-first`, its default):
+  two containers on one home volume would overwrite each other's herdr-core setup records.
 - A restart policy that restarts the container when it exits non-zero: the entrypoint exits 1
   when sshd or the Herdr server dies, and 0 on a requested stop. herdr-core dying never stops it:
   the entrypoint starts core again.

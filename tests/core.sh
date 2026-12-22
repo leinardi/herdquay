@@ -306,9 +306,13 @@ wait_healthy "${name}"
 wait_core "${name}"
 in_ssh "${name}" 'mkdir -p ~/.claude/projects/-home-herdquay && touch ~/.claude/projects/-home-herdquay/c1.jsonl \
 	~/.claude/projects/-home-herdquay/c2.jsonl ~/.claude/projects/-home-herdquay/c4.jsonl'
+# The stand-in under the name claude, so that its records are Claude's.
+in_ssh "${name}" "ln -sf ${CORE_STUB} ~/claude"
 for n in 1 2 3; do
-	in_ssh "${name}" "hc run --bg --keep --name claude${n} ${CORE_STUB} --resume c${n}" >/dev/null
+	in_ssh "${name}" "hc run --bg --keep --name claude${n} ~/claude --resume c${n}" >/dev/null
 done
+# Another program's --resume: counted, with no Claude transcript.
+in_ssh "${name}" "hc run --bg --keep --name other ${CORE_STUB} --resume o1" >/dev/null
 # Reported through a sh -c wrapper, as an opencode plugin does: counted too.
 in_ssh "${name}" "hc run --bg --keep --name wrapped ${CORE_STUB} --session w1 --wrapped" >/dev/null
 sleep 11
@@ -317,9 +321,9 @@ start_core "${name}-2" "${name}-home"
 wait_healthy "${name}-2"
 wait_core "${name}-2"
 # c3 has no transcript: Claude could not resume it, so it is not expected.
-[[ $(core_status "${name}-2") == "ok all 3 recorded session(s) are live again" ]] || die "Claude sessions: $(core_status "${name}-2" 1)"
+[[ $(core_status "${name}-2") == "ok all 4 recorded session(s) are live again" ]] || die "Claude sessions: $(core_status "${name}-2" 1)"
 grep -q -- '--session w1 --resumed$' <<<"$(docker exec "${name}-2" cat /home/herdquay/osc7577-stub.log)" || die "the wrapped session was not resumed"
-in_ssh "${name}-2" "hc run --bg --keep --name claude4 ${CORE_STUB} --resume c4 --gone" >/dev/null
+in_ssh "${name}-2" "hc run --bg --keep --name claude4 ~/claude --resume c4 --gone" >/dev/null
 sleep 11
 docker rm -f "${name}-2" >/dev/null
 start_core "${name}-3" "${name}-home"

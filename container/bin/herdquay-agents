@@ -217,7 +217,7 @@ verify() {
 	[[ ${missing} == "[]" ]]
 }
 
-# core_sessions <terminals.json> [live]: one JSON object per line, {terminal, cwd, flag, session},
+# core_sessions <terminals.json> [live]: one JSON object per line, {terminal, cwd, flag, session, claude},
 # for each session a kept terminal's resume record names; with "live", only live terminals. Fails on
 # a file that is not core's terminal registry as this version knows it.
 core_sessions() {
@@ -227,7 +227,11 @@ core_sessions() {
 		| select(.keep == true and ($live == "" or .state == "live"))
 		| . as $t
 		| [.resume.words? // {} | .[] | .record?.argv? // empty | select(type == "array")]
-		| map(. as $a | ([range(0; ($a | length) - 1) as $i
+		| map(. as $a
+			# Claude: the program, or the script of a wrapper, runs claude.
+			| (($a[0] | tostring | split("/") | last) == "claude"
+				or (($a[2] // "") | tostring | test("(^|[/ ;&|])claude( |$)"))) as $claude
+			| ([range(0; ($a | length) - 1) as $i
 			| select($a[$i] == "--resume" or $a[$i] == "--session")
 			| {flag: $a[$i], session: $a[$i + 1]}]
 			# A wrapper, sh -c <script> <name> <id>...: the option is in the script, with the ID as one
@@ -238,9 +242,9 @@ core_sessions() {
 					| {flag, session: (if .word | startswith("$")
 						then $a[3 + (.word | gsub("[$\\{\\}]"; "") | tonumber)] else .word end)}
 					| select(.session | type == "string" and . != "")]
-			else [] end)) | first // empty)
+			else [] end)) | first // empty | .claude = $claude)
 		| unique_by(.session)[]
-		| {terminal: ($t.name // $t.address), cwd: $t.cwd, flag, session}
+		| {terminal: ($t.name // $t.address), cwd: $t.cwd, flag, session, claude}
 	' "$1"
 }
 
@@ -271,7 +275,7 @@ verify_core() {
 	fi
 	# A Claude conversation that never got a message has no transcript, and cannot be resumed.
 	expected="$(jq -sc --argjson transcripts "$(transcript_ids)" \
-		'[.[] | select(.flag != "--resume" or (.session as $s | $transcripts | index($s)))]' <<<"${expected}")"
+		'[.[] | select(.flag != "--resume" or (.claude | not) or (.session as $s | $transcripts | index($s)))]' <<<"${expected}")"
 	if [[ ${expected} == "[]" ]]; then
 		write_core_status ok "no recorded sessions to resume"
 		return 0
