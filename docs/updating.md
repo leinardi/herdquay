@@ -11,8 +11,10 @@ Both live in the home volume: Claude Code in `~/.local/share/claude/versions/`, 
 hand. For these two, the image's versions are minimums: a start keeps any installed version at or
 above them, and only replaces a missing, broken or older one with the verified pinned release. The
 updaters' downloads are checked only as Anthropic's and opencode's own updaters check them (over
-HTTPS), not with the image's pinned signature or integrity. Everything else, Herdr included, only
-changes with a new image.
+HTTPS), not with the image's pinned signature or integrity. herdr-core is the third exception:
+`hc machine update` from the Herdr desktop app installs a newer one into `~/.local/bin`, first on
+`PATH`, and a start keeps it only while it is newer than the image's. Everything else, the Herdr TUI
+included, only changes with a new image.
 
 Rust follows the same rule: `RUST_MINIMUM` is a floor, and `rustup update` upgrades rustup and the
 toolchains in `~/.rustup` and `~/.cargo` without a new image. A start only installs the current
