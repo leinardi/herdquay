@@ -24,17 +24,32 @@
 #
 # A stand-in for a coding agent in a herdr-core terminal, for the image tests: it reports how to
 # resume it over OSC 7577 (signed with the terminal's OSC7577_TOKEN), logs every start with its
-# arguments to ~/osc7577-stub.log, and runs until it is killed. A resumed one runs with --resumed.
+# arguments to ~/osc7577-stub.log, and runs until it is killed. It reports itself as session <id>
+# (--session <id>, default stub-<pid>), or as a Claude session (--resume <id>), and a resumed one runs
+# with the same option and --resumed. With --gone it exits as soon as it is resumed, as a session
+# that cannot come back does.
 #
-# Usage: osc7577-stub.sh [arguments...]
+# Usage: osc7577-stub.sh [--session <id> | --resume <id>] [--gone] [--resumed]
 
 set -euo pipefail
 
 b64() { printf '%s' "$1" | base64 -w0; }
 
-printf '%s %s\n' "$(date +%s)" "$*" >>"${HOME}/osc7577-stub.log"
+session="stub-$$" flag=--session gone=0 resumed=0
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	--session | --resume) flag="$1" session="$2" && shift ;;
+	--gone) gone=1 ;;
+	--resumed) resumed=1 ;;
+	esac
+	shift
+done
+printf '%s %s %s%s\n' "$(date +%s)" "${flag}" "${session}" "$( ((!resumed)) || echo ' --resumed')" >>"${HOME}/osc7577-stub.log"
+((!(gone && resumed))) || exit 0
 if [[ -n ${OSC7577_TOKEN:-} ]]; then
-	body="pid=$$:time=$(date +%s):argv=$(b64 "$0"),$(b64 --resumed):cwd=$(b64 "${PWD}")"
+	argv="$(b64 "$0"),$(b64 "${flag}"),$(b64 "${session}")"
+	((!gone)) || argv+=",$(b64 --gone)"
+	body="pid=$$:time=$(date +%s):argv=${argv},$(b64 --resumed):cwd=$(b64 "${PWD}")"
 	mac="$(printf '%s:%s' "${body}" "${OSC7577_TOKEN}" | sha256sum | cut -d' ' -f1)"
 	printf '\e]7577;%s:mac=%s\a' "${body}" "${mac}"
 fi

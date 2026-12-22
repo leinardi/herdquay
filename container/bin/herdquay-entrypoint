@@ -502,6 +502,8 @@ setup_core() {
 	# Unlocked, not closed: stop_children takes it again.
 	flock -u "${core_lock_fd}"
 	launch_core
+	# Unsupervised: a missed resume is reported, never fatal.
+	(drop_core_gate && exec herdquay-agents verify-core) &
 }
 
 # Core ended by itself: a crash, `hc server restart`, `hc server stop` or `hc machine update`. Its

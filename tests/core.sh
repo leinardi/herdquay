@@ -44,7 +44,33 @@ WS_TMP=/home/herdquay/workspace/.tmp
 start_core() {
 	local name="$1" volume="$2"
 	shift 2
-	start_container "${name}" "${volume}" -v "${CORE_STUB_MOUNT}" "$@"
+	start_container "${name}" "${volume}" -v "${CORE_STUB_MOUNT}" \
+		-e HERDQUAY_AGENT_VERIFY_DELAY="${HERDQUAY_AGENT_VERIFY_DELAY:-15}" "$@"
+}
+
+# doctor <name> [assignments]: herdquay doctor over SSH, whatever its exit status.
+doctor() {
+	in_ssh "$1" "${2:-} herdquay doctor || true"
+}
+
+# core_status <name> [seconds]: "<result> <reason>" of core-status.json once its check has ended.
+core_status() {
+	local i out
+	for ((i = 0; i < ${2:-60}; i++)); do
+		out="$(docker exec "$1" jq -r '"\(.result) \(.reason)"' /home/herdquay/.local/state/herdquay/core-status.json 2>/dev/null)" || out=""
+		[[ -n ${out} && ${out} != "unchecked check pending" ]] && break
+		sleep 1
+	done
+	printf '%s\n' "${out}"
+}
+
+# keepers <name> <count> [stub options...]: <count> kept terminals, keeper1..N, as session s1..sN.
+keepers() {
+	local name="$1" count="$2" n
+	shift 2
+	for ((n = 1; n <= count; n++)); do
+		in_ssh "${name}" "hc run --bg --keep --name keeper${n} ${CORE_STUB} --session s${n} $*" >/dev/null
+	done
 }
 
 core_setup() {
@@ -86,6 +112,28 @@ in_ssh "${name}" 'herdr-core connect </dev/null' || die "herdr-core connect over
 assert_env "${name}" "${WS_TMP}" docker-a
 pass "the entrypoint starts core, SSH clients connecting all along reach it, new terminals get the temp dir and Docker variables"
 
+[[ $(core_status "${name}") == "ok first boot, nothing to check" ]] || die "resume check on a fresh home: $(core_status "${name}" 1)"
+out="$(doctor "${name}")"
+for line in "  ok    herdr-core running: hc ${CORE_VERSION}, pid " "  ok    no machine ID" \
+	"  ok    herdr-core resume check: first boot, nothing to check" \
+	"  warn  no Claude SessionStart hook reports sessions" "  warn  no opencode plugin reports sessions"; do
+	grep -qF -- "${line}" <<<"${out}" || die "doctor has no '${line}': ${out}"
+done
+grep -q 'warn  herdr-core resume check' <<<"${out}" && die "doctor warns about the first boot's resume check"
+in_ssh "${name}" 'mkdir -p ~/.claude/hooks ~/.config/opencode/resume &&
+	printf "printf \"\\033]7577;...\"\n" >~/.claude/hooks/resume.sh &&
+	echo "{\"hooks\": {\"SessionStart\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"sh ~/.claude/hooks/resume.sh\"}]}]}}" >~/.claude/settings.json &&
+	echo "// OSC 7577" >~/.config/opencode/resume/tui.js && echo "{\"plugins\": [\"./resume\"]}" >~/.config/opencode/cli.json'
+out="$(doctor "${name}")"
+grep -q '^  ok    a Claude SessionStart hook reports sessions' <<<"${out}" || die "doctor does not find the Claude hook's script"
+grep -q '^  ok    an opencode plugin reports sessions' <<<"${out}" || die "doctor does not find the opencode plugin"
+docker exec -d "${name}" env HC_SESSION=other herdr-core serve
+sleep 1
+grep -q '^  warn  a herdr-core not managed by HerdQuay runs' <<<"$(doctor "${name}")" || die "doctor does not warn about an unmanaged core"
+docker exec "${name}" pkill -f '^herdr-core serve$' -n
+grep -q '^  warn  HC_SESSION is set in this shell' <<<"$(doctor "${name}" HC_SESSION=x)" || die "doctor does not warn about HC_SESSION in the shell"
+pass "doctor: core and its version, no machine ID, first boot ok, reporters found or missing, other cores and shell variables flagged"
+
 in_ssh "${name}" "hc run --bg --keep --name keeper ${CORE_STUB}" >/dev/null
 keeper="$(keeper_pid "${name}")"
 old="$(core_pid "${name}")"
@@ -124,6 +172,7 @@ wait_healthy "${name}"
 wait_core "${name}"
 [[ $(serves "${name}" | cut -d' ' -f3) == /home/herdquay/.local/bin/herdr-core ]] || die "a restart reverted a newer core"
 wait_log "${name}" "herdr-core ${NEWER_CORE_VERSION} in ~/.local/bin is newer than the image's" 5
+grep -q "^  ok    herdr-core runs the copy in ~/.local/bin" <<<"$(doctor "${name}")" || die "doctor does not report the newer copy"
 pass "a newer core installed like hc machine update runs at once and after a restart, terminal kept"
 
 for copy in "echo 'hc ${OLDER_CORE_VERSION}'" 'exit 1'; do
@@ -178,12 +227,16 @@ wait_log "${name}" "herdr-core stays off: could not lock" 10
 [[ $(docker exec "${name}" sha256sum "${CORE_ROOT}/restart-env.json") == "${handoff}" ]] ||
 	die "another core's restart-env.json was changed"
 [[ $(core_setup "${name}") == "off could not lock"* ]] || die "core-setup: $(core_setup "${name}")"
+grep -q '^  warn  herdr-core is off for this run: could not lock' <<<"$(doctor "${name}")" || die "doctor does not say why core is off"
 in_ssh "${name}" 'herdr status server' | grep -q '^status: running' || die "Herdr does not answer over SSH"
 docker rm -f "${name}" >/dev/null
 start_core "${name}-off" "${name}-home" -e HERDQUAY_CORE=0
 wait_healthy "${name}-off"
 [[ $(core_setup "${name}-off") == $'disabled\nfailed could not lock'* ]] ||
 	die "HERDQUAY_CORE=0 with the gate held elsewhere: core-setup: $(core_setup "${name}-off")"
+out="$(doctor "${name}-off")"
+grep -q '^  ok    herdr-core disabled' <<<"${out}" || die "doctor does not report core disabled: ${out}"
+grep -q 'resume check' <<<"${out}" && die "doctor shows a resume check with core disabled"
 docker rm -f "${name}-off" "${name}-holder" >/dev/null
 pass "gate held by another container: its restart-env.json untouched, core off (or recorded disabled), SSH and Herdr up"
 
@@ -192,7 +245,7 @@ name="${TEST_ID}-start"
 start_core "${name}" "${name}-home"
 wait_healthy "${name}"
 wait_core "${name}"
-in_ssh "${name}" "hc run --bg --keep --name keeper ${CORE_STUB}" >/dev/null
+in_ssh "${name}" "hc run --bg --keep --name keeper ${CORE_STUB} --session s-keep" >/dev/null
 sleep 11 # core drops the resume record of a program that dies within 10 s of starting
 identity="$(core_id "${name}")"
 [[ -n ${identity} ]] || die "no core identity"
@@ -216,8 +269,82 @@ for ((i = 0; i < 50; i++)); do
 done
 ((i < 50)) || die "the kept program was not resumed after the restart"
 [[ $(core_id "${name}") == "${identity}" ]] || die "the recreated container's core has another identity"
+[[ $(core_status "${name}") == "ok all 1 recorded session(s) are live again" ]] || die "resume check: $(core_status "${name}" 1)"
 docker rm -f "${name}" >/dev/null
 pass "clients connecting during the recreation: the older home copy never serves, the snapshot is the pre-start state, same core identity, the program resumes"
+
+# --- Many agents resuming together, and one that does not come back. ---------------------------
+name="${TEST_ID}-many"
+start_core "${name}" "${name}-home"
+wait_healthy "${name}"
+wait_core "${name}"
+keepers "${name}" 20
+sleep 11
+docker rm -f "${name}" >/dev/null
+start_core "${name}-2" "${name}-home"
+wait_healthy "${name}-2"
+wait_core "${name}-2"
+grep -q '^  warn  herdr-core resume check pending' <<<"$(doctor "${name}-2")" || die "doctor does not say the check is pending"
+[[ $(core_status "${name}-2") == "ok all 20 recorded session(s) are live again" ]] || die "20 agents: $(core_status "${name}-2" 1)"
+[[ $(docker exec "${name}-2" grep -c -- '--resumed$' /home/herdquay/osc7577-stub.log) == 20 ]] || die "not all 20 agents were resumed"
+grep -q '^  ok    herdr-core resume check: all 20' <<<"$(doctor "${name}-2")" || die "doctor does not report the 20 resumed"
+in_ssh "${name}-2" "hc run --bg --keep --name lost ${CORE_STUB} --session s-lost --gone" >/dev/null
+sleep 11
+docker rm -f "${name}-2" >/dev/null
+start_core "${name}-3" "${name}-home"
+wait_healthy "${name}-3"
+wait_core "${name}-3"
+[[ $(core_status "${name}-3") == "missing not resumed after 15s: lost (s-lost)" ]] || die "a lost agent: $(core_status "${name}-3" 1)"
+grep -q '^  warn  herdr-core resume check missing: not resumed after 15s: lost (s-lost)' <<<"$(doctor "${name}-3")" ||
+	die "doctor does not warn about the lost agent"
+pass "20 agents resumed together after a recreation, verify-core ok; one that does not come back is reported missing"
+
+# --- Claude sessions (--resume <id>): counted when they have a transcript. ------------------------
+name="${TEST_ID}-claude"
+start_core "${name}" "${name}-home"
+wait_healthy "${name}"
+wait_core "${name}"
+in_ssh "${name}" 'mkdir -p ~/.claude/projects/-home-herdquay && touch ~/.claude/projects/-home-herdquay/c1.jsonl \
+	~/.claude/projects/-home-herdquay/c2.jsonl ~/.claude/projects/-home-herdquay/c4.jsonl'
+for n in 1 2 3; do
+	in_ssh "${name}" "hc run --bg --keep --name claude${n} ${CORE_STUB} --resume c${n}" >/dev/null
+done
+sleep 11
+docker rm -f "${name}" >/dev/null
+start_core "${name}-2" "${name}-home"
+wait_healthy "${name}-2"
+wait_core "${name}-2"
+# c3 has no transcript: Claude could not resume it, so it is not expected.
+[[ $(core_status "${name}-2") == "ok all 2 recorded session(s) are live again" ]] || die "Claude sessions: $(core_status "${name}-2" 1)"
+in_ssh "${name}-2" "hc run --bg --keep --name claude4 ${CORE_STUB} --resume c4 --gone" >/dev/null
+sleep 11
+docker rm -f "${name}-2" >/dev/null
+start_core "${name}-3" "${name}-home"
+wait_healthy "${name}-3"
+wait_core "${name}-3"
+[[ $(core_status "${name}-3") == "missing not resumed after 15s: claude4 (c4)" ]] || die "a lost Claude session: $(core_status "${name}-3" 1)"
+docker rm -f "${name}-3" >/dev/null
+pass "Claude sessions (--resume <id>): counted only with a transcript, ok when back, missing when not"
+
+# --- A result from an earlier start is never shown for this one. --------------------------------
+for broken in missing unreadable; do
+	docker rm -f "${name}-3" >/dev/null
+	if [[ ${broken} == missing ]]; then
+		on_volume "${name}-home" "rm ${CORE_ROOT}/terminals.json"
+	else
+		on_volume "${name}-home" "chmod 0000 ${CORE_ROOT}/terminals.json"
+	fi
+	start_core "${name}-3" "${name}-home"
+	wait_healthy "${name}-3"
+	in_ssh "${name}-3" 'herdr status server' | grep -q '^status: running' || die "${broken} terminals.json: Herdr does not answer"
+	grep -q '^  ok    herdr-core resume check' <<<"$(doctor "${name}-3")" && die "${broken} terminals.json: doctor shows an ok resume check"
+	[[ $(core_status "${name}-3") == "unchecked no snapshot of core's terminals from before this start" ]] ||
+		die "${broken} terminals.json: resume check $(core_status "${name}-3" 1)"
+	grep -q "^  warn  herdr-core resume check unchecked: no snapshot" <<<"$(doctor "${name}-3")" ||
+		die "${broken} terminals.json: doctor does not report the unchecked resume"
+done
+docker rm -f "${name}-3" >/dev/null
+pass "a missing or unreadable terminals.json after an ok start: SSH and Herdr up, never ok, unchecked with the reason"
 
 # --- The control for the empty machine ID: on its own volumes, a change from one non-empty machine
 # ID to another resets core's identity and drops its terminals. Core keeps both when either ID is
@@ -295,5 +422,14 @@ grep -qx "failed could not replace the herdr-core in ~/.local/bin: running the i
 [[ $(serves "${name}" | cut -d' ' -f3) == /usr/local/bin/herdr-core ]] || die "the copy that could not be removed serves"
 docker rm -f "${name}" >/dev/null
 pass "an optional setup step that fails is recorded; the image's core, SSH and Herdr start"
+
+# --- The resume check runs whatever HERDQUAY_AGENT_RESTORE says. ---------------------------------
+name="${TEST_ID}-restore"
+start_core "${name}" "${name}-home" -e HERDQUAY_AGENT_RESTORE=1
+wait_healthy "${name}"
+wait_core "${name}"
+[[ $(core_status "${name}") == "ok first boot, nothing to check" ]] || die "HERDQUAY_AGENT_RESTORE=1: resume check $(core_status "${name}" 1)"
+docker rm -f "${name}" >/dev/null
+pass "HERDQUAY_AGENT_RESTORE=1: core-status.json is still written"
 
 echo "core: all checks passed"

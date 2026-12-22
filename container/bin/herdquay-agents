@@ -27,6 +27,7 @@
 #
 # Usage: herdquay-agents verify  <previous-session.json>
 #        herdquay-agents restore <previous-session.json>
+#        herdquay-agents verify-core
 #
 # The argument is Herdr's session.json as it was before the server started.
 #
@@ -46,8 +47,20 @@
 # conversation (--continue). Agents pinned in ~/.config/herdquay/agents.json
 # ([{"name": "...", "cwd": "..."}]) are started fresh when no recorded agent has that name. An
 # agent that is already live is skipped, so a second run changes nothing.
+#
+# verify-core (herdquay-entrypoint runs it whenever herdr-core is on, whatever
+# HERDQUAY_AGENT_RESTORE says): herdr-core resumes the programs of kept terminals from what an OSC
+# 7577 reporter told it (a Claude hook, an opencode plugin: the image ships none). After
+# HERDQUAY_AGENT_VERIFY_DELAY seconds this checks that every session core recorded before the start
+# (previous-core.json, the session ID of each `--resume <id>` or `--session <id>` in a kept
+# terminal's resume record) is live again, and writes the result to core-status.json: ok, missing,
+# or unchecked when core's private format cannot be read. A Claude session with no transcript cannot
+# resume and is not expected.
 
 set -euo pipefail
+
+# shellcheck source=container/share/herdquay/core.sh
+source /usr/local/share/herdquay/core.sh
 
 PINNED_FILE="${HOME}/.config/herdquay/agents.json"
 STATUS_FILE="${HOME}/.local/state/herdquay/agents-status.json"
@@ -59,7 +72,7 @@ log() {
 }
 
 usage() {
-	echo "Usage: herdquay-agents {verify|restore} <previous-session.json>" >&2
+	echo "Usage: herdquay-agents {verify|restore} <previous-session.json> | verify-core" >&2
 	exit 2
 }
 
@@ -204,7 +217,75 @@ verify() {
 	[[ ${missing} == "[]" ]]
 }
 
+# core_sessions <terminals.json> [live]: one JSON object per line, {terminal, cwd, flag, session},
+# for each session a kept terminal's resume record names; with "live", only live terminals. Fails on
+# a file that is not core's terminal registry as this version knows it.
+core_sessions() {
+	jq -e 'type == "object" and (.terminals | type == "object")' "$1" >/dev/null 2>&1 || return 1
+	jq -c --arg live "${2:-}" '
+		.terminals[]
+		| select(.keep == true and ($live == "" or .state == "live"))
+		| . as $t
+		| [.resume.words? // {} | .[] | .record?.argv? // empty | select(type == "array")]
+		| map(. as $a | [range(0; ($a | length) - 1) as $i
+			| select($a[$i] == "--resume" or $a[$i] == "--session")
+			| {flag: $a[$i], session: $a[$i + 1]}] | first // empty)
+		| unique_by(.session)[]
+		| {terminal: ($t.name // $t.address), cwd: $t.cwd, flag, session}
+	' "$1"
+}
+
+# write_core_status <result> <reason> [missing JSON]
+write_core_status() {
+	local tmp
+	mkdir -p "${CORE_STATUS_FILE%/*}"
+	tmp="$(mktemp "${CORE_STATUS_FILE}.XXXXXX")"
+	jq -n --arg checked "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg result "$1" --arg reason "$2" \
+		--argjson missing "${3:-[]}" '{checked: $checked, result: $result, reason: $reason, missing: $missing}' >"${tmp}"
+	mv -f "${tmp}" "${CORE_STATUS_FILE}"
+	log "herdr-core resume check: $1 ($2)"
+}
+
+verify_core() {
+	local expected live missing
+	if [[ ! -e ${CORE_SNAPSHOT} ]]; then
+		if grep -qx first-boot "${CORE_SETUP_FILE}" 2>/dev/null; then
+			write_core_status ok "first boot, nothing to check"
+		else
+			write_core_status unchecked "no snapshot of core's terminals from before this start"
+		fi
+		return 0
+	fi
+	if ! expected="$(core_sessions "${CORE_SNAPSHOT}")"; then
+		write_core_status unchecked "previous-core.json is not in a format this check knows"
+		return 0
+	fi
+	# A Claude conversation that never got a message has no transcript, and cannot be resumed.
+	expected="$(jq -sc --argjson transcripts "$(transcript_ids)" \
+		'[.[] | select(.flag != "--resume" or (.session as $s | $transcripts | index($s)))]' <<<"${expected}")"
+	if [[ ${expected} == "[]" ]]; then
+		write_core_status ok "no recorded sessions to resume"
+		return 0
+	fi
+	sleep "${VERIFY_DELAY}"
+	if ! live="$(core_sessions "${CORE_ROOT}/terminals.json" live)"; then
+		write_core_status unchecked "core's terminals.json is not in a format this check knows"
+		return 0
+	fi
+	live="$(jq -sc '[.[].session]' <<<"${live}")"
+	missing="$(jq -c --argjson live "${live}" '[.[] | select(.session as $s | $live | index($s) | not)]' <<<"${expected}")"
+	if [[ ${missing} == "[]" ]]; then
+		write_core_status ok "all $(jq length <<<"${expected}") recorded session(s) are live again"
+	else
+		write_core_status missing "not resumed after ${VERIFY_DELAY}s: $(jq -r '[.[] | "\(.terminal) (\(.session))"] | join(", ")' <<<"${missing}")" "${missing}"
+	fi
+}
+
 case "${1:-}" in
+verify-core)
+	[[ $# -eq 1 ]] || usage
+	verify_core
+	;;
 verify)
 	[[ $# -eq 2 ]] || usage
 	verify "$2"
