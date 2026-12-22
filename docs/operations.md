@@ -416,7 +416,7 @@ App:
 | An update broke Claude Code or opencode | `claude install <version>` or `opencode upgrade <version>` for a working one at or above the image's; below it, a restart puts the image's back. Removing `~/.local/bin/claude` or `~/.opencode/bin/opencode` and restarting reinstalls the image's |
 | A conversation did not come back | `herdquay doctor` names it; `claude --resume <id>` in its directory |
 | Herdr's native restore stops working after an upgrade | set `resume_agents_on_restore = false` in `~/.config/herdr/config.toml` and `HERDQUAY_AGENT_RESTORE=1` |
-| herdr-core is not running, or keeps restarting | the container's log says why; `herdquay doctor` shows the state. A broken `~/.local/bin/herdr-core` is removed at the next start |
+| herdr-core is not running, or keeps restarting | the container's log says why; `herdquay doctor` shows the state. A broken `~/.local/bin/herdr-core` is removed at the next start; if it cannot be (`~/.local/bin` not writable), core runs the image's, doctor warns, and the desktop app keeps connecting through that copy until you delete it |
 | "herdr-core stays off: could not lock" in the log | another container uses the same home volume, or `~/.local/state/herdr-core/default` is not writable; core stays off until the next start |
 | The desktop app says "a different core answers there" | core lost its identity: the home volume was replaced, or a machine ID changed. Remove the machine in the app (`hc machine rm herdquay`) and add it again; the old terminals are gone |
 | A kept terminal came back as a shell | its program reported no resume command (no reporter in the dotfiles, [resuming programs](#resuming-programs)), or it exited within 10 s of being resumed |
