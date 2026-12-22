@@ -430,6 +430,19 @@ grep -q "^  warn  the herdr-core in ~/.local/bin (hc ${OLDER_CORE_VERSION//./\\.
 docker rm -f "${name}" >/dev/null
 pass "an optional setup step that fails is recorded; the image's core, SSH and Herdr start, and hc follows it"
 
+# --- The same with core-setup unwritable as well: doctor still finds the copy. ------------------
+name="${TEST_ID}-unrecorded"
+install_core "${name}-home" "${OLDER_CORE_VERSION}"
+on_volume "${name}-home" 'chmod 0555 ~/.local/bin && mkdir -p ~/.local/state/herdquay/core-setup'
+start_core "${name}" "${name}-home"
+wait_healthy "${name}"
+wait_core "${name}"
+[[ $(serves "${name}" | cut -d' ' -f3) == /usr/local/bin/herdr-core ]] || die "unrecorded: the copy that could not be removed serves"
+grep -q "^  warn  the herdr-core in ~/.local/bin (hc ${OLDER_CORE_VERSION//./\\.}) is first on PATH" <<<"$(doctor "${name}")" ||
+	die "doctor does not warn about the copy when core-setup is unwritable"
+docker rm -f "${name}" >/dev/null
+pass "with core-setup unwritable too: the image's core starts, doctor warns about the copy left in ~/.local/bin"
+
 # --- The resume check runs whatever HERDQUAY_AGENT_RESTORE says. ---------------------------------
 name="${TEST_ID}-restore"
 start_core "${name}" "${name}-home" -e HERDQUAY_AGENT_RESTORE=1

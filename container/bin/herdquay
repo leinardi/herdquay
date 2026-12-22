@@ -256,7 +256,7 @@ opencode_reporter() {
 # kept terminals can bring their programs back.
 check_core() {
 	local setup="" mode pid exe version image_version endpoint status line other name
-	[[ -r ${CORE_SETUP_FILE} ]] && setup="$(cat "${CORE_SETUP_FILE}")"
+	setup="$(cat "${CORE_SETUP_FILE}" 2>/dev/null)" || setup=""
 	mode="$(grep -m 1 -E '^(on|disabled|off)( |$)' <<<"${setup}" || true)"
 	pid="$(managed_core_pid)"
 	endpoint="$(core_endpoint)"
@@ -282,10 +282,6 @@ check_core() {
 			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint}"
 			if [[ ${exe} == "${HOME}/.local/bin/herdr-core"* ]]; then
 				ok "herdr-core runs the copy in ~/.local/bin (hc machine update), newer than the image's ${image_version#hc }"
-			elif [[ -e ${HOME}/.local/bin/herdr-core || -L ${HOME}/.local/bin/herdr-core ]]; then
-				# The entrypoint could not remove it: the desktop app's connection still runs it.
-				version="$(timeout --kill-after=2 10 "${HOME}/.local/bin/herdr-core" --version 2>/dev/null)" || version="broken"
-				warn "the herdr-core in ~/.local/bin (${version}) is first on PATH but core runs the image's: the Herdr desktop app connects through that copy. Remove it"
 			fi
 		fi
 		;;
@@ -299,6 +295,13 @@ check_core() {
 	while IFS= read -r line; do
 		[[ ${line} == failed\ * ]] && warn "herdr-core setup: ${line#failed }"
 	done <<<"${setup}"
+	# A copy the entrypoint could not remove, found from the files alone (core-setup may be unwritable
+	# too): the desktop app's connection runs the first herdr-core on PATH.
+	if [[ -n ${pid} ]] && [[ -e ${HOME}/.local/bin/herdr-core || -L ${HOME}/.local/bin/herdr-core ]] &&
+		[[ $(readlink "/proc/${pid}/exe" 2>/dev/null) != "${HOME}/.local/bin/herdr-core"* ]]; then
+		version="$(timeout --kill-after=2 10 "${HOME}/.local/bin/herdr-core" --version 2>/dev/null)" || version="broken"
+		warn "the herdr-core in ~/.local/bin (${version}) is first on PATH but core runs the image's: the Herdr desktop app connects through that copy. Remove it"
+	fi
 	for other in $(pgrep -f 'herdr-core serve$' || true); do
 		[[ ${other} == "${pid}" ]] && continue
 		warn "a herdr-core not managed by HerdQuay runs (pid ${other}): another HC_SESSION, HC_SOCKET or XDG_STATE_HOME? Its terminals do not survive like the managed core's"
