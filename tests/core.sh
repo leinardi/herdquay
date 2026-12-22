@@ -311,6 +311,8 @@ in_ssh "${name}" "ln -sf ${CORE_STUB} ~/claude"
 for n in 1 2 3; do
 	in_ssh "${name}" "hc run --bg --keep --name claude${n} ~/claude --resume c${n}" >/dev/null
 done
+# Claude behind a wrapper (exec "$2" --resume "$1" ... ~/claude), with no transcript: left out.
+in_ssh "${name}" "hc run --bg --keep --name wclaude ~/claude --resume c8 --wrapped" >/dev/null
 # Another program's --resume: counted, with no Claude transcript.
 in_ssh "${name}" "hc run --bg --keep --name other ${CORE_STUB} --resume o1" >/dev/null
 # Reported through a sh -c wrapper, as an opencode plugin does: counted too.

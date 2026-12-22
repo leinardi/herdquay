@@ -228,16 +228,25 @@ core_sessions() {
 		| . as $t
 		| [.resume.words? // {} | .[] | .record?.argv? // empty | select(type == "array")]
 		| map(. as $a
-			# Claude: the program, or the script of a wrapper, runs claude.
-			| (($a[0] | tostring | split("/") | last) == "claude"
-				or (($a[2] // "") | tostring | test("(^|[/ ;&|])claude( |$)"))) as $claude
+			| (($a | length) >= 3 and ($a[1] | type == "string" and test("^-[a-z]*c$"))
+				and ($a[2] | type == "string")) as $wrapper
+			# Claude: the program runs claude; for a wrapper, the command of the part of its script that
+			# holds the option, past variable assignments, exec, env and command, quotes removed and a
+			# positional parameter resolved.
+			| (if $wrapper then
+				[$a[2] | splits("&&|\\|\\||;|\\|") | select(test("--resume|--session"))] | first // ""
+				| [splits("\\s+") | select(. != "") | gsub("^[\"\u0027]|[\"\u0027]$"; "")]
+				| until(length == 0 or ((.[0] | test("^[A-Za-z_][A-Za-z0-9_]*=") or . == "exec" or . == "env"
+					or . == "command") | not); .[1:])
+				| (.[0] // "")
+				| if test("^\\$\\{?[1-9][0-9]*\\}?$") then ($a[3 + (gsub("[$\\{\\}]"; "") | tonumber)] // "") else . end
+			else $a[0] end | tostring | split("/") | last) == "claude" as $claude
 			| ([range(0; ($a | length) - 1) as $i
 			| select($a[$i] == "--resume" or $a[$i] == "--session")
 			| {flag: $a[$i], session: $a[$i + 1]}]
 			# A wrapper, sh -c <script> <name> <id>...: the option is in the script, with the ID as one
 			# of its positional parameters ("$1") or written there.
-			+ (if ($a | length) >= 3 and ($a[1] | type == "string" and test("^-[a-z]*c$"))
-				and ($a[2] | type == "string") then
+			+ (if $wrapper then
 				[$a[2] | capture("(?<flag>--resume|--session)[= ]+[\"\u0027]?(?<word>\\$\\{[1-9][0-9]*\\}|\\$[1-9]|[A-Za-z0-9_.:-]+)[\"\u0027]?"; "g")
 					| {flag, session: (if .word | startswith("$")
 						then $a[3 + (.word | gsub("[$\\{\\}]"; "") | tonumber)] else .word end)}

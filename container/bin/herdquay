@@ -295,9 +295,11 @@ check_core() {
 		;;
 	*)
 		warn "herdr-core: no start recorded (${CORE_SETUP_FILE})"
-		if [[ -n ${pid} ]]; then
+		if [[ -n ${pid} ]] && ! ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; then
+			warn "herdr-core (pid ${pid}) does not listen at ${endpoint:-its socket}"
+		elif [[ -n ${pid} ]]; then
 			version="$(timeout 10 "/proc/${pid}/exe" --version 2>/dev/null)" || version="unknown version"
-			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint:-an unknown socket}"
+			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint}"
 		fi
 		;;
 	esac
