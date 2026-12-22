@@ -443,6 +443,19 @@ grep -q "^  warn  the herdr-core in ~/.local/bin (hc ${OLDER_CORE_VERSION//./\\.
 docker rm -f "${name}" >/dev/null
 pass "with core-setup unwritable too: the image's core starts, doctor warns about the copy left in ~/.local/bin"
 
+# --- An earlier start's core-setup that cannot be removed is emptied, never read as this one. ----
+name="${TEST_ID}-stale-setup"
+on_volume "${name}-home" 'mkdir -p ~/.local/state/herdquay && echo disabled >~/.local/state/herdquay/core-setup && chmod 0555 ~/.local/state/herdquay'
+start_core "${name}" "${name}-home"
+wait_healthy "${name}"
+wait_core "${name}"
+setup="$(core_setup "${name}")"
+grep -qx on <<<"${setup}" || die "stale core-setup, no on: ${setup}"
+grep -qx disabled <<<"${setup}" && die "stale core-setup, the earlier disabled kept: ${setup}"
+grep -q 'disabled but' <<<"$(doctor "${name}")" && die "doctor reads the earlier start's core-setup"
+docker rm -f "${name}" >/dev/null
+pass "an earlier core-setup that cannot be removed is emptied: doctor reads this start's"
+
 # --- The resume check runs whatever HERDQUAY_AGENT_RESTORE says. ---------------------------------
 name="${TEST_ID}-restore"
 start_core "${name}" "${name}-home" -e HERDQUAY_AGENT_RESTORE=1

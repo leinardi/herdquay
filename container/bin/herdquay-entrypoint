@@ -407,7 +407,9 @@ reset_core_status() {
 # Before sshd starts: closes the gate, then does what must be done while no core runs. Only on a
 # container start, not when the main loop starts core again.
 prepare_core() {
-	rm -f "${CORE_SETUP_FILE}" 2>/dev/null || log "warning: could not remove ${CORE_SETUP_FILE}"
+	# Emptied if it cannot be removed, so that no line of an earlier start is read as this one's.
+	rm -f "${CORE_SETUP_FILE}" 2>/dev/null || : 2>/dev/null >"${CORE_SETUP_FILE}" ||
+		log "warning: could not remove ${CORE_SETUP_FILE}"
 	# In every mode: no result of an earlier start is ever shown for this one.
 	if ! reset_core_status; then
 		core_record stale-status
