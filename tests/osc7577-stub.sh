@@ -27,19 +27,21 @@
 # arguments to ~/osc7577-stub.log, and runs until it is killed. It reports itself as session <id>
 # (--session <id>, default stub-<pid>), or as a Claude session (--resume <id>), and a resumed one runs
 # with the same option and --resumed. With --gone it exits as soon as it is resumed, as a session
-# that cannot come back does.
+# that cannot come back does. With --wrapped it reports a wrapper instead, as an opencode plugin
+# does: sh -c 'exec "$2" --session "$1" ...' sh <id> <this script>.
 #
-# Usage: osc7577-stub.sh [--session <id> | --resume <id>] [--gone] [--resumed]
+# Usage: osc7577-stub.sh [--session <id> | --resume <id>] [--gone] [--wrapped] [--resumed]
 
 set -euo pipefail
 
 b64() { printf '%s' "$1" | base64 -w0; }
 
-session="stub-$$" flag=--session gone=0 resumed=0
+session="stub-$$" flag=--session gone=0 wrapped=0 resumed=0
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--session | --resume) flag="$1" session="$2" && shift ;;
 	--gone) gone=1 ;;
+	--wrapped) wrapped=1 ;;
 	--resumed) resumed=1 ;;
 	esac
 	shift
@@ -47,9 +49,16 @@ done
 printf '%s %s %s%s\n' "$(date +%s)" "${flag}" "${session}" "$( ((!resumed)) || echo ' --resumed')" >>"${HOME}/osc7577-stub.log"
 ((!(gone && resumed))) || exit 0
 if [[ -n ${OSC7577_TOKEN:-} ]]; then
-	argv="$(b64 "$0"),$(b64 "${flag}"),$(b64 "${session}")"
-	((!gone)) || argv+=",$(b64 --gone)"
-	body="pid=$$:time=$(date +%s):argv=${argv},$(b64 --resumed):cwd=$(b64 "${PWD}")"
+	if ((wrapped)); then
+		# shellcheck disable=SC2016 # expanded by the wrapper's sh, at resume
+		script="exec \"\$2\" ${flag} \"\$1\" --wrapped --resumed$( ((!gone)) || echo ' --gone')"
+		argv="$(b64 sh),$(b64 -c),$(b64 "${script}"),$(b64 sh),$(b64 "${session}"),$(b64 "$0")"
+	else
+		argv="$(b64 "$0"),$(b64 "${flag}"),$(b64 "${session}")"
+		((!gone)) || argv+=",$(b64 --gone)"
+		argv+=",$(b64 --resumed)"
+	fi
+	body="pid=$$:time=$(date +%s):argv=${argv}:cwd=$(b64 "${PWD}")"
 	mac="$(printf '%s:%s' "${body}" "${OSC7577_TOKEN}" | sha256sum | cut -d' ' -f1)"
 	printf '\e]7577;%s:mac=%s\a' "${body}" "${mac}"
 fi

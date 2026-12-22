@@ -309,13 +309,16 @@ in_ssh "${name}" 'mkdir -p ~/.claude/projects/-home-herdquay && touch ~/.claude/
 for n in 1 2 3; do
 	in_ssh "${name}" "hc run --bg --keep --name claude${n} ${CORE_STUB} --resume c${n}" >/dev/null
 done
+# Reported through a sh -c wrapper, as an opencode plugin does: counted too.
+in_ssh "${name}" "hc run --bg --keep --name wrapped ${CORE_STUB} --session w1 --wrapped" >/dev/null
 sleep 11
 docker rm -f "${name}" >/dev/null
 start_core "${name}-2" "${name}-home"
 wait_healthy "${name}-2"
 wait_core "${name}-2"
 # c3 has no transcript: Claude could not resume it, so it is not expected.
-[[ $(core_status "${name}-2") == "ok all 2 recorded session(s) are live again" ]] || die "Claude sessions: $(core_status "${name}-2" 1)"
+[[ $(core_status "${name}-2") == "ok all 3 recorded session(s) are live again" ]] || die "Claude sessions: $(core_status "${name}-2" 1)"
+grep -q -- '--session w1 --resumed$' <<<"$(docker exec "${name}-2" cat /home/herdquay/osc7577-stub.log)" || die "the wrapped session was not resumed"
 in_ssh "${name}-2" "hc run --bg --keep --name claude4 ${CORE_STUB} --resume c4 --gone" >/dev/null
 sleep 11
 docker rm -f "${name}-2" >/dev/null

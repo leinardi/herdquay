@@ -53,7 +53,7 @@
 # 7577 reporter told it (a Claude hook, an opencode plugin: the image ships none). After
 # HERDQUAY_AGENT_VERIFY_DELAY seconds this checks that every session core recorded before the start
 # (previous-core.json, the session ID of each `--resume <id>` or `--session <id>` in a kept
-# terminal's resume record) is live again, and writes the result to core-status.json: ok, missing,
+# terminal's resume record, also through a `sh -c` wrapper) is live again, and writes the result to core-status.json: ok, missing,
 # or unchecked when core's private format cannot be read. A Claude session with no transcript cannot
 # resume and is not expected.
 
@@ -227,9 +227,18 @@ core_sessions() {
 		| select(.keep == true and ($live == "" or .state == "live"))
 		| . as $t
 		| [.resume.words? // {} | .[] | .record?.argv? // empty | select(type == "array")]
-		| map(. as $a | [range(0; ($a | length) - 1) as $i
+		| map(. as $a | ([range(0; ($a | length) - 1) as $i
 			| select($a[$i] == "--resume" or $a[$i] == "--session")
-			| {flag: $a[$i], session: $a[$i + 1]}] | first // empty)
+			| {flag: $a[$i], session: $a[$i + 1]}]
+			# A wrapper, sh -c <script> <name> <id>...: the option is in the script, with the ID as one
+			# of its positional parameters ("$1") or written there.
+			+ (if ($a | length) >= 3 and ($a[1] | type == "string" and test("^-[a-z]*c$"))
+				and ($a[2] | type == "string") then
+				[$a[2] | capture("(?<flag>--resume|--session)[= ]+\"?(?<word>\\$\\{[1-9][0-9]*\\}|\\$[1-9]|[A-Za-z0-9_.:-]+)\"?"; "g")
+					| {flag, session: (if .word | startswith("$")
+						then $a[3 + (.word | gsub("[$\\{\\}]"; "") | tonumber)] else .word end)}
+					| select(.session | type == "string" and . != "")]
+			else [] end)) | first // empty)
 		| unique_by(.session)[]
 		| {terminal: ($t.name // $t.address), cwd: $t.cwd, flag, session}
 	' "$1"

@@ -297,9 +297,10 @@ A reporter that works in HerdQuay:
 
 `herdquay doctor` warns when no Claude hook or opencode plugin it can find mentions OSC 7577.
 About `HERDQUAY_AGENT_VERIFY_DELAY` after a start, `herdquay-agents verify-core` checks that every
-session core recorded before it (`--resume <id>`, `--session <id>`) is live again, and writes the
-result to `~/.local/state/herdquay/core-status.json`: `ok`, `missing` with the sessions, or
-`unchecked` when core's private format could not be read. The doctor shows it.
+session core recorded before it (`--resume <id>`, `--session <id>`, also inside a `sh -c` wrapper)
+is live again, and writes the result to `~/.local/state/herdquay/core-status.json`: `ok`, `missing`
+with the sessions, or `unchecked` when core's private format could not be read. The doctor shows
+it.
 
 ## Disconnects and restarts
 
