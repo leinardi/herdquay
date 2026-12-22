@@ -164,7 +164,7 @@ seed_config() {
 # The version a binary's --version prints (`opencode v2.1.4`), empty if it does not run.
 binary_version() {
 	local out
-	out="$(timeout 10 "$1" --version 2>/dev/null)" || return 0
+	out="$(timeout --kill-after=2 10 "$1" --version 2>/dev/null)" || return 0
 	out="${out##* }"
 	out="${out#v}"
 	[[ ${out} =~ ^[0-9]+(\.[0-9]+)*$ ]] && printf '%s\n' "${out}"
@@ -407,7 +407,7 @@ reset_core_status() {
 # Before sshd starts: closes the gate, then does what must be done while no core runs. Only on a
 # container start, not when the main loop starts core again.
 prepare_core() {
-	rm -f "${CORE_SETUP_FILE}"
+	rm -f "${CORE_SETUP_FILE}" 2>/dev/null || log "warning: could not remove ${CORE_SETUP_FILE}"
 	# In every mode: no result of an earlier start is ever shown for this one.
 	if ! reset_core_status; then
 		core_record stale-status
@@ -499,6 +499,8 @@ setup_core() {
 		core_binary=/usr/local/bin/herdr-core
 	fi
 	snapshot_core || core_failed "could not copy ${CORE_ROOT}/terminals.json"
+	# A stop that arrived during the steps above: core stays down.
+	((!stop_requested)) || return 0
 	# Unlocked, not closed: stop_children takes it again.
 	flock -u "${core_lock_fd}"
 	launch_core
@@ -534,7 +536,7 @@ restart_core() {
 stop_core() {
 	local limit=$((STOP_TIMEOUT / 2))
 	drop_core_gate
-	if ! timeout "$((limit > 0 ? limit : 1))" "${CORE_ENV[@]}" herdr-core server stop >/dev/null 2>&1 &&
+	if ! timeout "$((limit > 0 ? limit : 1))" "${CORE_ENV[@]}" "${core_binary}" server stop >/dev/null 2>&1 &&
 		alive "${core_pid}"; then
 		# Unreaped until stop_children waits for it, so the pid cannot have been reused.
 		kill -TERM "${core_pid}" 2>/dev/null || true

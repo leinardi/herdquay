@@ -50,6 +50,7 @@ volumes=()
 
 cleanup() {
 	local name
+	[[ -z ${CLIENT_LOOP:-} ]] || stop_client_loop
 	for name in "${containers[@]}"; do docker rm -f "${name}" >/dev/null 2>&1 || true; done
 	for name in "${volumes[@]}"; do docker volume rm -f "${name}" >/dev/null 2>&1 || true; done
 	[[ -n ${SSH_AGENT_PID:-} ]] && kill "${SSH_AGENT_PID}" 2>/dev/null
@@ -224,6 +225,7 @@ client_loop() {
 stop_client_loop() {
 	kill "${CLIENT_LOOP}" 2>/dev/null || true
 	wait "${CLIENT_LOOP}" 2>/dev/null || true
+	CLIENT_LOOP=
 }
 
 # in_login <name> <script>: the script on the stdin of an SSH session with no command, so sshd

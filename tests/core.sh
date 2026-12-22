@@ -423,8 +423,9 @@ assert_managed "${name}"
 grep -qx "failed could not replace the herdr-core in ~/.local/bin: running the image's" <<<"$(core_setup "${name}")" ||
 	die "the failed step is not recorded: $(core_setup "${name}")"
 [[ $(serves "${name}" | cut -d' ' -f3) == /usr/local/bin/herdr-core ]] || die "the copy that could not be removed serves"
+[[ $(in_ssh "${name}" 'hc --version') == *" ${CORE_VERSION}" ]] || die "hc does not follow the image's core: $(in_ssh "${name}" 'hc --version')"
 docker rm -f "${name}" >/dev/null
-pass "an optional setup step that fails is recorded; the image's core, SSH and Herdr start"
+pass "an optional setup step that fails is recorded; the image's core, SSH and Herdr start, and hc follows it"
 
 # --- The resume check runs whatever HERDQUAY_AGENT_RESTORE says. ---------------------------------
 name="${TEST_ID}-restore"

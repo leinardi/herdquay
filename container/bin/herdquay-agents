@@ -234,7 +234,7 @@ core_sessions() {
 			# of its positional parameters ("$1") or written there.
 			+ (if ($a | length) >= 3 and ($a[1] | type == "string" and test("^-[a-z]*c$"))
 				and ($a[2] | type == "string") then
-				[$a[2] | capture("(?<flag>--resume|--session)[= ]+\"?(?<word>\\$\\{[1-9][0-9]*\\}|\\$[1-9]|[A-Za-z0-9_.:-]+)\"?"; "g")
+				[$a[2] | capture("(?<flag>--resume|--session)[= ]+[\"\u0027]?(?<word>\\$\\{[1-9][0-9]*\\}|\\$[1-9]|[A-Za-z0-9_.:-]+)[\"\u0027]?"; "g")
 					| {flag, session: (if .word | startswith("$")
 						then $a[3 + (.word | gsub("[$\\{\\}]"; "") | tonumber)] else .word end)}
 					| select(.session | type == "string" and . != "")]
@@ -281,8 +281,9 @@ verify_core() {
 		write_core_status unchecked "core's terminals.json is not in a format this check knows"
 		return 0
 	fi
-	live="$(jq -sc '[.[].session]' <<<"${live}")"
-	missing="$(jq -c --argjson live "${live}" '[.[] | select(.session as $s | $live | index($s) | not)]' <<<"${expected}")"
+	# The same session back in the same terminal: another terminal reporting that ID does not count.
+	live="$(jq -sc '[.[] | {terminal, session}]' <<<"${live}")"
+	missing="$(jq -c --argjson live "${live}" '[.[] | select({terminal, session} as $k | $live | index([$k]) | not)]' <<<"${expected}")"
 	if [[ ${missing} == "[]" ]]; then
 		write_core_status ok "all $(jq length <<<"${expected}") recorded session(s) are live again"
 	else

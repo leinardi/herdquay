@@ -257,7 +257,7 @@ opencode_reporter() {
 check_core() {
 	local setup="" mode pid exe version image_version endpoint status line other name
 	[[ -r ${CORE_SETUP_FILE} ]] && setup="$(cat "${CORE_SETUP_FILE}")"
-	mode="$(head -n 1 <<<"${setup}")"
+	mode="$(grep -m 1 -E '^(on|disabled|off)( |$)' <<<"${setup}" || true)"
 	pid="$(managed_core_pid)"
 	endpoint="$(core_endpoint)"
 	image_version="$(timeout 10 /usr/local/bin/herdr-core --version 2>/dev/null)" || image_version=""

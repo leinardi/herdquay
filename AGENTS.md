@@ -35,10 +35,10 @@ toolchain (`cargo`) locally. Its required ShellCheck bridge runs the `shellcheck
 install ShellCheck locally at the `shellcheck-py` rev's release (CI installs it with
 gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required check: it needs
 `pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`); `image` checks the
-Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, core, supervision and release
-smoke tests. It may only be skipped on a pull request where `changes` found only paths known not to
-affect it: a push to `main` always builds, because the release gates on CI of its exact commit
-instead of re-running the suites ([`docs/release.md`](docs/release.md#what-ci-proves)). The
+Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, core, supervision and
+release smoke tests. It may only be skipped on a pull request where `changes` found only paths known
+not to affect it: a push to `main` always builds, because the release gates on CI of its exact
+commit instead of re-running the suites ([`docs/release.md`](docs/release.md#what-ci-proves)). The
 reviewdog jobs only annotate pull requests.
 
 The Makefile pulls shared snippets from `leinardi/make-common@v1` into `.mk/` on first run. Project
