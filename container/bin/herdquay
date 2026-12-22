@@ -256,7 +256,12 @@ opencode_reporter() {
 # kept terminals can bring their programs back.
 check_core() {
 	local setup="" mode pid exe version image_version endpoint status line other name
-	setup="$(cat "${CORE_SETUP_FILE}" 2>/dev/null)" || setup=""
+	# Older than this container: an earlier start's, left by an entrypoint that could not replace it.
+	if [[ -e ${CORE_SETUP_FILE} && ${CORE_SETUP_FILE} -ot /proc/1 ]]; then
+		warn "herdr-core: ${CORE_SETUP_FILE} is from an earlier start (not writable?), so this start's setup is unknown"
+	else
+		setup="$(cat "${CORE_SETUP_FILE}" 2>/dev/null)" || setup=""
+	fi
 	mode="$(grep -m 1 -E '^(on|disabled|off)( |$)' <<<"${setup}" || true)"
 	pid="$(managed_core_pid)"
 	endpoint="$(core_endpoint)"
@@ -290,6 +295,10 @@ check_core() {
 		;;
 	*)
 		warn "herdr-core: no start recorded (${CORE_SETUP_FILE})"
+		if [[ -n ${pid} ]]; then
+			version="$(timeout 10 "/proc/${pid}/exe" --version 2>/dev/null)" || version="unknown version"
+			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint:-an unknown socket}"
+		fi
 		;;
 	esac
 	while IFS= read -r line; do

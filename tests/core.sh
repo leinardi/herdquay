@@ -452,9 +452,22 @@ wait_core "${name}"
 setup="$(core_setup "${name}")"
 grep -qx on <<<"${setup}" || die "stale core-setup, no on: ${setup}"
 grep -qx disabled <<<"${setup}" && die "stale core-setup, the earlier disabled kept: ${setup}"
-grep -q 'disabled but' <<<"$(doctor "${name}")" && die "doctor reads the earlier start's core-setup"
+report="$(doctor "${name}")"
+grep -q '^  ok    herdr-core running: ' <<<"${report}" || die "doctor does not report the running core: ${report}"
+grep -q 'disabled but' <<<"${report}" && die "doctor reads the earlier start's core-setup"
 docker rm -f "${name}" >/dev/null
-pass "an earlier core-setup that cannot be removed is emptied: doctor reads this start's"
+# Neither removable nor writable: doctor recognises it as an earlier start's.
+on_volume "${name}-ro-home" 'mkdir -p ~/.local/state/herdquay && echo disabled >~/.local/state/herdquay/core-setup &&
+	chmod 0444 ~/.local/state/herdquay/core-setup && chmod 0555 ~/.local/state/herdquay'
+start_core "${name}-ro" "${name}-ro-home"
+wait_healthy "${name}-ro"
+wait_core "${name}-ro"
+report="$(doctor "${name}-ro")"
+grep -q '^  ok    herdr-core running: ' <<<"${report}" || die "read-only core-setup: doctor does not report the running core: ${report}"
+grep -q 'disabled but' <<<"${report}" && die "doctor reads a read-only core-setup of an earlier start"
+grep -q 'core-setup is from an earlier start' <<<"${report}" || die "doctor does not say core-setup is an earlier start's"
+docker rm -f "${name}-ro" >/dev/null
+pass "an earlier core-setup that cannot be removed is emptied, or ignored when read-only: doctor reports this start"
 
 # --- The resume check runs whatever HERDQUAY_AGENT_RESTORE says. ---------------------------------
 name="${TEST_ID}-restore"

@@ -29,8 +29,10 @@
 set -euo pipefail
 
 # When the entrypoint could not replace an older or broken copy there, it runs the image's core, and
-# hc follows it.
-if grep -qs "^failed could not replace the herdr-core in ~/.local/bin" "${HOME}/.local/state/herdquay/core-setup"; then
+# hc follows it. Only a record of this container's start counts.
+setup="${HOME}/.local/state/herdquay/core-setup"
+if [[ -f ${setup} && ! ${setup} -ot /proc/1 ]] &&
+	grep -qs "^failed could not replace the herdr-core in ~/.local/bin" "${setup}"; then
 	exec /usr/local/bin/herdr-core "$@"
 fi
 exec herdr-core "$@"

@@ -271,8 +271,9 @@ Two ways are supported:
 - **`hc machine update herdquay`** from the desktop app. It installs core into `~/.local/bin`, first
   on `PATH`, and restarts it; `hc` in the image runs the first `herdr-core` on `PATH`, so it
   follows. At every start, a copy there that is newer than the image's is kept, and an older or
-  broken one is removed. The version `hc machine update` prints is the installed file's;
-  `herdquay doctor` shows the running one.
+  broken one is removed. If such a copy cannot be removed, the image's core runs for the rest of
+  that container's life, also after an update, until the next restart. The version
+  `hc machine update` prints is the installed file's; `herdquay doctor` shows the running one.
 
 `hc update` inside the container is not supported: on the image's root-owned binary it refuses
 ("isn't writable by you").
@@ -300,7 +301,8 @@ About `HERDQUAY_AGENT_VERIFY_DELAY` after a start, `herdquay-agents verify-core`
 session core recorded before it (`--resume <id>`, `--session <id>`, also inside a `sh -c` wrapper)
 is live again, and writes the result to `~/.local/state/herdquay/core-status.json`: `ok`, `missing`
 with the sessions, or `unchecked` when core's private format could not be read. The doctor shows
-it.
+it. A Claude session (`--resume <id>`) with no transcript is left out: Claude cannot resume a
+conversation that never got a message.
 
 ## Disconnects and restarts
 
