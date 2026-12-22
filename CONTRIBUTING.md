@@ -16,8 +16,8 @@ Then:
 
 - `make check` runs the full pre-commit suite on every file, `make check-stage` on the staged
   files only;
-- `make image-build` builds `herdquay:local`, `make image-test` runs the smoke and supervision
-  suites against it, and `make image-release-smoke` the release's short smoke test;
+- `make image-build` builds `herdquay:local`, `make image-test` runs the smoke, core and
+  supervision suites against it, and `make image-release-smoke` the release's short smoke test;
 - `make compose-up` starts the local harness on `127.0.0.1:2222` (run `make local-secrets` first);
 - `make help` lists every target.
 

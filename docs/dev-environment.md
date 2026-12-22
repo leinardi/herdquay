@@ -39,7 +39,8 @@ Next to Claude Code, the image has opencode 2.1.4 as a minimum: it is copied int
 Rust is in the home volume too: rustup and the stable toolchain, installed at start with 1.99.1
 as the minimum and upgraded with `rustup update` ([operations.md](operations.md#rust)).
 
-It also has the CLI tools an agent or a GitHub runner usually has: `gh`, `chezmoi`, `uv`, `jq`,
+It also has `hc`, herdr-core's CLI ([operations.md](operations.md#the-herdr-desktop-app-herdr-core)),
+and the CLI tools an agent or a GitHub runner usually has: `gh`, `chezmoi`, `uv`, `jq`,
 `yq`, `rg`, `fd`, `tree`, `wget`, `zip`/`unzip`/`xz`/`zstd`, `rsync`, `file`, `bc`, `gawk`,
 `sqlite3`, `setfacl`/`getfacl`, `dig`, `nc`, `ping`, `lsof`, `htop`, `strace`, `openssl`, `gpg`,
 `git-lfs`, `tig`, `vim`, `nano`, `patch`.

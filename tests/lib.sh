@@ -50,6 +50,7 @@ volumes=()
 
 cleanup() {
 	local name
+	[[ -z ${CLIENT_LOOP:-} ]] || stop_client_loop
 	for name in "${containers[@]}"; do docker rm -f "${name}" >/dev/null 2>&1 || true; done
 	for name in "${volumes[@]}"; do docker volume rm -f "${name}" >/dev/null 2>&1 || true; done
 	[[ -n ${SSH_AGENT_PID:-} ]] && kill "${SSH_AGENT_PID}" 2>/dev/null
@@ -151,6 +152,80 @@ in_ssh() {
 	ssh -T -i "${CLIENT_KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o LogLevel=ERROR \
 		-o UserKnownHostsFile="${KNOWN_HOSTS}" -o StrictHostKeyChecking=accept-new \
 		-p "$(ssh_port "${name}")" "$@" herdquay@127.0.0.1 "${command}"
+}
+
+# herdr-core, the stand-in agent that reports how to resume it (tests/osc7577-stub.sh), and the
+# versions of a newer and an older core: the image's binary with its version string patched, which
+# keeps its length.
+CORE_ROOT=/home/herdquay/.local/state/herdr-core/default
+CORE_VERSION="$(sed -n 's/^ARG HERDR_CORE_VERSION=//p' "${REPO_ROOT}/Dockerfile")"
+CORE_STUB=/opt/herdquay-test/osc7577-stub.sh
+CORE_STUB_MOUNT="${REPO_ROOT}/tests/osc7577-stub.sh:${CORE_STUB}:ro"
+NEWER_CORE_VERSION="9${CORE_VERSION:1}"
+OLDER_CORE_VERSION="$(awk -F '' '{ for (i = 1; i <= NF; i++) if ($i ~ /[1-9]/) { $i = $i - 1; break } } 1' OFS='' <<<"${CORE_VERSION}")"
+
+# on_volume <volume> <script>: the script on a home volume, with no entrypoint.
+on_volume() {
+	docker run --rm --entrypoint bash -v "$1:/home/herdquay" "${IMAGE}" -c "$2"
+}
+
+# install_core <volume> <version>: puts the image's core, reporting <version>, into ~/.local/bin the
+# way `hc machine update` does.
+install_core() {
+	on_volume "$1" "mkdir -p ~/.local/bin && LC_ALL=C sed 's/${CORE_VERSION//./\\.}/$2/g' /usr/local/bin/herdr-core >~/.local/bin/.herdr-core.new &&
+		chmod 0755 ~/.local/bin/.herdr-core.new && mv -f ~/.local/bin/.herdr-core.new ~/.local/bin/herdr-core"
+}
+
+# serves <name>: one "<pid> <parent pid> <executable>" line per running herdr-core serve.
+serves() {
+	docker exec "$1" bash -c 'for pid in $(pgrep -f "herdr-core serve$"); do
+		printf "%s %s %s\n" "${pid}" "$(ps -o ppid= -p "${pid}" | tr -d " ")" "$(readlink "/proc/${pid}/exe")"
+	done'
+}
+
+entrypoint_pid() {
+	docker exec "$1" pgrep -f '^bash /usr/local/bin/herdquay-entrypoint'
+}
+
+# wait_core <name> [old pid]: waits until a core other than [old pid] answers an SSH client.
+wait_core() {
+	local name="$1" old="${2:-}" i pid
+	for ((i = 0; i < 100; i++)); do
+		pid="$(in_ssh "${name}" 'timeout 20 hc server status --json 2>/dev/null' 2>/dev/null | jq -r '.pid // empty' 2>/dev/null)" || pid=""
+		[[ -n ${pid} && ${pid} != "${old}" ]] && return 0
+		sleep 0.2
+	done
+	docker logs "${name}" 2>&1 | tail -n 20 >&2
+	die "${name}: no herdr-core answers"
+}
+
+# assert_managed <name>: one core, the entrypoint's child, and none ever started by a client or a
+# holder: those write core.log.
+assert_managed() {
+	local out
+	out="$(serves "$1")"
+	[[ -n ${out} && $(wc -l <<<"${out}") == 1 && $(cut -d' ' -f2 <<<"${out}") == "$(entrypoint_pid "$1")" ]] ||
+		die "$1: the herdr-core is not one child of the entrypoint: ${out:-none}"
+	docker exec "$1" test ! -e "${CORE_ROOT}/core.log" ||
+		die "$1: a client or holder started a herdr-core: $(docker exec "$1" cat "${CORE_ROOT}/core.log")"
+}
+
+# keeper_pid <name>: the pid of the program in the kept terminal named keeper.
+keeper_pid() {
+	in_ssh "$1" 'timeout 20 hc get keeper --json' | jq -r '.pid // empty'
+}
+
+# client_loop <name>: an SSH client connecting to core again and again in the background, as a
+# reconnecting desktop app does, also before the container exists. Sets CLIENT_LOOP to its pid.
+client_loop() {
+	(while :; do in_ssh "$1" 'timeout 20 herdr-core connect </dev/null' >/dev/null 2>&1 || sleep 0.1; done) &
+	CLIENT_LOOP=$!
+}
+
+stop_client_loop() {
+	kill "${CLIENT_LOOP}" 2>/dev/null || true
+	wait "${CLIENT_LOOP}" 2>/dev/null || true
+	CLIENT_LOOP=
 }
 
 # in_login <name> <script>: the script on the stdin of an SSH session with no command, so sshd

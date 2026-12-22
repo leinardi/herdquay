@@ -32,6 +32,9 @@
 
 set -euo pipefail
 
+# shellcheck source=container/share/herdquay/core.sh
+source /usr/local/share/herdquay/core.sh
+
 failures=0
 warnings=0
 
@@ -204,6 +207,148 @@ check_tmp() {
 	esac
 }
 
+# The pid of the herdr-core the entrypoint started (its child), empty when none runs.
+managed_core_pid() {
+	local entrypoint
+	entrypoint="$(pgrep -f '^bash /usr/local/bin/herdquay-entrypoint' | head -n 1)" || return 0
+	pgrep -P "${entrypoint}" -f 'herdr-core serve$' | head -n 1 || true
+}
+
+# at_managed_root <pid>: whether that core picked the managed root: none of the variables that move it.
+at_managed_root() {
+	[[ -r /proc/$1/environ ]] || return 1
+	! tr '\0' '\n' <"/proc/$1/environ" | grep -Eq '^(XDG_STATE_HOME|HC_SESSION|HC_SOCKET|XDG_RUNTIME_DIR)='
+}
+
+# Whether a reporter tells herdr-core how to resume Claude: a SessionStart hook whose command, or a
+# file it names, mentions OSC 7577.
+claude_reporter() {
+	local settings="${HOME}/.claude/settings.json" command word
+	[[ -r ${settings} ]] || return 1
+	local -a words
+	while IFS= read -r command; do
+		grep -q '7577' <<<"${command}" && return 0
+		read -ra words <<<"${command}"
+		for word in "${words[@]}"; do
+			word="${word//[\'\"]/}"
+			word="${word/#\~/${HOME}}"
+			word="${word//\$\{HOME\}/${HOME}}"
+			word="${word//\$HOME/${HOME}}"
+			[[ -f ${word} ]] && grep -q '7577' "${word}" 2>/dev/null && return 0
+		done
+	done < <(jq -r '.hooks.SessionStart[]?.hooks[]?.command? // empty' "${settings}" 2>/dev/null)
+	return 1
+}
+
+# The same for opencode: a plugin in cli.json whose file or directory mentions OSC 7577.
+opencode_reporter() {
+	local config="${HOME}/.config/opencode/cli.json" plugin
+	[[ -r ${config} ]] || return 1
+	while IFS= read -r plugin; do
+		[[ ${plugin} == /* ]] || plugin="${HOME}/.config/opencode/${plugin#./}"
+		grep -rqs '7577' "${plugin}" && return 0
+	done < <(jq -r '.plugins[]? | if type == "string" then . else (.[0]? // empty) end' "${config}" 2>/dev/null)
+	return 1
+}
+
+# herdr-core, which the Herdr desktop app connects to: what the entrypoint recorded at start
+# (core-setup), the managed core and its version, cores outside HerdQuay's management, and whether
+# kept terminals can bring their programs back.
+check_core() {
+	local setup="" mode pid exe version image_version endpoint status line other name
+	# Older than this container: an earlier start's, left by an entrypoint that could not replace it.
+	if [[ -e ${CORE_SETUP_FILE} && ${CORE_SETUP_FILE} -ot /proc/1 ]]; then
+		warn "herdr-core: ${CORE_SETUP_FILE} is from an earlier start (not writable?), so this start's setup is unknown"
+	else
+		setup="$(cat "${CORE_SETUP_FILE}" 2>/dev/null)" || setup=""
+	fi
+	mode="$(grep -m 1 -E '^(on|disabled|off)( |$)' <<<"${setup}" || true)"
+	pid="$(managed_core_pid)"
+	endpoint="$(core_endpoint)"
+	image_version="$(timeout 10 /usr/local/bin/herdr-core --version 2>/dev/null)" || image_version=""
+	case "${mode}" in
+	disabled)
+		ok "herdr-core disabled (HERDQUAY_CORE=0)"
+		if [[ -n ${pid} ]] || { [[ -n ${endpoint} ]] && ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; }; then
+			fail "herdr-core is disabled but the managed core runs (${pid:-at ${endpoint}})"
+		fi
+		for other in $(pgrep -f 'herdr-core serve$' || true); do
+			at_managed_root "${other}" && fail "herdr-core is disabled but a core (pid ${other}) runs at the managed root"
+		done
+		;;
+	on)
+		if [[ -z ${pid} ]]; then
+			fail "herdr-core is not running (the entrypoint starts it again; see the container's log)"
+		elif ! ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; then
+			fail "herdr-core (pid ${pid}) does not listen at ${endpoint:-its socket}"
+		else
+			exe="$(readlink "/proc/${pid}/exe" 2>/dev/null)" || exe=""
+			version="$(timeout 10 "/proc/${pid}/exe" --version 2>/dev/null)" || version="unknown version"
+			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint}"
+			if [[ ${exe} == "${HOME}/.local/bin/herdr-core"* ]]; then
+				ok "herdr-core runs the copy in ~/.local/bin (hc machine update), newer than the image's ${image_version#hc }"
+			fi
+		fi
+		;;
+	off\ *)
+		warn "herdr-core is off for this run: ${mode#off }"
+		;;
+	*)
+		warn "herdr-core: no start recorded (${CORE_SETUP_FILE})"
+		if [[ -n ${pid} ]] && ! ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; then
+			warn "herdr-core (pid ${pid}) does not listen at ${endpoint:-its socket}"
+		elif [[ -n ${pid} ]]; then
+			version="$(timeout 10 "/proc/${pid}/exe" --version 2>/dev/null)" || version="unknown version"
+			ok "herdr-core running: ${version}, pid ${pid}, at ${endpoint}"
+		fi
+		;;
+	esac
+	while IFS= read -r line; do
+		[[ ${line} == failed\ * ]] && warn "herdr-core setup: ${line#failed }"
+	done <<<"${setup}"
+	# A copy the entrypoint could not remove, found from the files alone (core-setup may be unwritable
+	# too): the desktop app's connection runs the first herdr-core on PATH.
+	if [[ -n ${pid} ]] && [[ -e ${HOME}/.local/bin/herdr-core || -L ${HOME}/.local/bin/herdr-core ]] &&
+		[[ $(readlink "/proc/${pid}/exe" 2>/dev/null) != "${HOME}/.local/bin/herdr-core"* ]]; then
+		version="$(timeout --kill-after=2 10 "${HOME}/.local/bin/herdr-core" --version 2>/dev/null)" || version="broken"
+		warn "the herdr-core in ~/.local/bin (${version}) is first on PATH but core runs the image's: the Herdr desktop app connects through that copy. Remove it"
+	fi
+	for other in $(pgrep -f 'herdr-core serve$' || true); do
+		[[ ${other} == "${pid}" ]] && continue
+		warn "a herdr-core not managed by HerdQuay runs (pid ${other}): another HC_SESSION, HC_SOCKET or XDG_STATE_HOME? Its terminals do not survive like the managed core's"
+	done
+	for name in HC_SESSION HC_SOCKET XDG_STATE_HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME; do
+		[[ -z ${!name:-} ]] || warn "${name} is set in this shell (${!name}): hc here may talk to another core than the managed one"
+	done
+	if [[ -f /etc/machine-id && ! -s /etc/machine-id ]]; then
+		ok "no machine ID: core keeps its identity across new images"
+	else
+		warn "/etc/machine-id is not empty: core forgets its terminals when it changes"
+	fi
+	[[ ${mode} == on ]] || return 0
+	if grep -qx stale-status <<<"${setup}" || [[ ! -s ${CORE_STATUS_FILE} ]]; then
+		warn "herdr-core resume check: no result for this start"
+	else
+		status="$(jq -r '"\(.result)\t\(.reason)"' "${CORE_STATUS_FILE}" 2>/dev/null)" || status=""
+		case "${status}" in
+		ok$'\t'*) ok "herdr-core resume check: ${status#*$'\t'}" ;;
+		unchecked$'\t'"check pending") warn "herdr-core resume check pending (HERDQUAY_AGENT_VERIFY_DELAY after the start)" ;;
+		*$'\t'*) warn "herdr-core resume check ${status%%$'\t'*}: ${status#*$'\t'}" ;;
+		*) warn "herdr-core resume check: unreadable ${CORE_STATUS_FILE}" ;;
+		esac
+	fi
+	if claude_reporter; then
+		ok "a Claude SessionStart hook reports sessions to herdr-core (OSC 7577)"
+	else
+		warn "no Claude SessionStart hook reports sessions to herdr-core (OSC 7577): kept terminals come back as shells (docs/operations.md)"
+	fi
+	if opencode_reporter; then
+		ok "an opencode plugin reports sessions to herdr-core (OSC 7577)"
+	else
+		warn "no opencode plugin reports sessions to herdr-core (OSC 7577): kept terminals come back as shells (docs/operations.md)"
+	fi
+}
+
 # The GitHub configuration as herdquay-github and herdquay-gpg read it: the environment, else the github.env
 # the entrypoint writes for SSH sessions.
 github_config() {
@@ -372,6 +517,9 @@ doctor() {
 	else
 		warn "not resumed: $(jq -r '[.missing[] | .cwd] | join(", ")' "${status}")"
 	fi
+
+	section "herdr-core"
+	check_core
 
 	section "Secrets"
 	check_secret "authorized keys" "${HERDQUAY_AUTHORIZED_KEYS_FILE:-/run/secrets/authorized_keys}" required

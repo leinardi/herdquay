@@ -205,6 +205,18 @@ privileged="$(docker run --rm --entrypoint bash "${IMAGE}" -c \
 [[ -z ${privileged} ]] || die "setuid, setgid or file-capability binaries in the image: ${privileged}"
 pass "no setuid, setgid or file-capability binary in the image"
 
+# herdr-core drops every terminal when the machine ID changes, so no build may bake one in.
+docker run --rm --entrypoint bash "${IMAGE}" -c \
+	'test -f /etc/machine-id && test ! -s /etc/machine-id && test ! -e /var/lib/dbus/machine-id' ||
+	die "the image has a machine ID"
+docker run --rm --entrypoint bash "${IMAGE}" -c \
+	'cd /usr/local/share/doc/herdr-core && test -s LICENSE && test -s THIRD-PARTY-NOTICES' ||
+	die "herdr-core's license or third-party notices are missing"
+core_version="$(sed -n 's/^ARG HERDR_CORE_VERSION=//p' "${REPO_ROOT}/Dockerfile")"
+[[ $(docker run --rm --entrypoint hc "${IMAGE}" --version) == "hc ${core_version}" ]] ||
+	die "hc is not herdr-core ${core_version}"
+pass "herdr-core ${core_version} and its notices, and no machine ID"
+
 root="$(docker exec "${TEST_ID}" ps -o user= -e | sort -u | tr '\n' ' ')"
 [[ ${root} == "herdquay " ]] || die "processes run as: ${root}"
 pass "every process runs as herdquay"

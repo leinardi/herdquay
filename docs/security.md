@@ -24,6 +24,10 @@ reach, what protects the rest, and which risks are accepted on purpose.
   the entrypoint writes, and the client can send only the locale and terminal variables. No
   published web port. Network reach is for the deployment to restrict ([deployment.md](deployment.md)).
 - **Remote Control** uses outbound HTTPS to Anthropic; nothing listens for it.
+- **herdr-core** listens on a Unix socket in the home volume, not on a port: the Herdr desktop
+  app reaches it through `herdr-core connect` over SSH. Anyone who can log in over SSH controls
+  core, its terminals and, with `hc machine update`, the core binary in `~/.local/bin`, as they
+  already control Herdr and everything else the user runs.
 
 ## Secrets
 
@@ -110,5 +114,7 @@ start rather than shipped in the image, against its GPG-signed release manifest 
 vendored in `container/keys/`, its fingerprint pinned in the image), the release binaries and
 toolchains against their published SHA-256 digests, opencode against npm's SHA-512 integrity (both
 then update themselves, see above), and the Docker CLI against Docker's apt key (the key file's
-SHA-256 and its fingerprint). GitHub is reached over HTTPS only, verified against the system's CA
-certificates. See [updating.md](updating.md).
+SHA-256 and its fingerprint). herdr-core is pinned by its SHA-256 too; a newer core that
+`hc machine update` installs into the home volume is checked only by core's own updater. GitHub
+is reached over HTTPS only, verified against the system's CA certificates. See
+[updating.md](updating.md).

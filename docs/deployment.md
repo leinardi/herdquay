@@ -8,9 +8,12 @@ own secret handling.
 
 - The image `ghcr.io/leinardi/herdquay:<version>`, public, so no registry login is needed. Pin a
   version (or its digest), not `:latest`, and verify it as [release.md](release.md) shows.
-- One replica: the home volume holds a single Herdr server's state.
+- One replica: the home volume holds a single Herdr server's state. An update stops the old
+  container before it starts the new one (Swarm's `update_config.order: stop-first`, its default):
+  two containers on one home volume would overwrite each other's herdr-core setup records.
 - A restart policy that restarts the container when it exits non-zero: the entrypoint exits 1
-  when sshd or the Herdr server dies, and 0 on a requested stop.
+  when sshd or the Herdr server dies, and 0 on a requested stop. herdr-core dying never stops it:
+  the entrypoint starts core again.
 - A stop grace period above `HERDQUAY_STOP_TIMEOUT` (15 s by default), for example 30 s, so the
   entrypoint stops both children and Herdr saves its session before the runtime's SIGKILL.
 - `cap_drop: ALL`, no `privileged`, no added capabilities, no host network or PID namespace, no
@@ -35,6 +38,10 @@ own secret handling.
 | --- | --- |
 | `/home/herdquay` | Claude Code itself (`~/.local/share/claude/`, installed at first start), its login and history (`~/.claude/`, `~/.claude.json`), opencode logins (`~/.local/share/opencode/`), Herdr state (`~/.config/herdr/`), the SSH host key (`~/.ssh/host/`), Git config, toolchain caches (`~/go`, `~/.cache`, `~/.npm`, Playwright browsers) |
 | `/home/herdquay/workspace` | the repositories: a volume of its own, so it can have its own snapshot or backup policy |
+
+herdr-core's state is in the home volume too (`~/.local/state/herdr-core/`). Mount no
+`/etc/machine-id` into the container: core forgets its terminals, and paired desktop apps refuse
+it, when the machine ID changes ([operations.md](operations.md#the-managed-core)).
 
 Both owned by 568:568. The home volume holds credentials (Claude, opencode, the host key): keep it
 private and back it up only to trusted targets.
@@ -82,3 +89,7 @@ a credential as an environment variable: `docker inspect` shows them.
 3. Herdr on the desktop attaches; a Claude conversation shows on the phone; detach, still there.
 4. Restart the container: the conversation resumes on the phone with no desktop attached, and
    `herdquay doctor` reports every session resumed.
+5. From the Herdr desktop app, `hc machine add <ssh alias> --name herdquay` works, and a kept
+   terminal survives closing the app and a container restart; with an OSC 7577 reporter in the
+   dotfiles, its program comes back. `herdquay doctor` reports herdr-core running and its resume
+   check ([operations.md](operations.md#the-herdr-desktop-app-herdr-core)).

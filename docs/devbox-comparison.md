@@ -19,7 +19,7 @@ from devbox and credits it in its header; nothing else is copied.
 | No Remote Control configuration | `remoteControlAtStartup: true` seeded, Herdr's native restore on, `herdquay-agents verify` | **added**: the phone must reach the same live conversations, also after a restart |
 | Per-identity Git config, GitHub App tokens (`devbox-git-credential`), `gh` shim per directory | one GitHub App: `herdquay-github`, adapted from `devbox-git-credential`, mints a token per repository for Git and an installation-wide one for the `gh` wrapper, cached on tmpfs; one commit identity (the environment's or the App's bot); no SSH to GitHub | **adapted**: one owner and one App, so no per-directory identities |
 | Healthcheck: `ss` on 2222 | `ss` on 2222 and the Herdr server answering | **adapted** |
-| `devbox doctor` scripts as acceptance tests, no CI | `herdquay doctor`, plus automated smoke and supervision tests in CI | **adapted** |
+| `devbox doctor` scripts as acceptance tests, no CI | `herdquay doctor`, plus automated smoke, core and supervision tests in CI | **adapted** |
 | One bind-mounted home | a home volume and a separate workspace volume | **adapted**: separate snapshot policies on TrueNAS |
 | Tailscale bind address, 1Password SSH agent, Moshi, OMP, Vercel/Neon guardrails, laptop doctor | none | **omitted**: the author's environment; HerdQuay sits behind pfSense and WireGuard |
 | Rootless sibling Docker daemon, socat port mirrors | Docker CLI only by default; optionally a dedicated rootless daemon in its own container, checked by `herdquay doctor`; no port mirrors, no published ports besides SSH | **adapted**: an opt-in of the deployment, never shared ([docker-diagnostics.md](docker-diagnostics.md)) |

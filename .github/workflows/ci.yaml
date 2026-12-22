@@ -317,6 +317,11 @@ jobs:
           HERDQUAY_IMAGE: herdquay:ci
         run: tests/smoke.sh
 
+      - name: Core test
+        env:
+          HERDQUAY_IMAGE: herdquay:ci
+        run: tests/core.sh
+
       - name: Supervision test
         env:
           HERDQUAY_IMAGE: herdquay:ci

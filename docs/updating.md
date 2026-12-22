@@ -11,8 +11,10 @@ Both live in the home volume: Claude Code in `~/.local/share/claude/versions/`, 
 hand. For these two, the image's versions are minimums: a start keeps any installed version at or
 above them, and only replaces a missing, broken or older one with the verified pinned release. The
 updaters' downloads are checked only as Anthropic's and opencode's own updaters check them (over
-HTTPS), not with the image's pinned signature or integrity. Everything else, Herdr included, only
-changes with a new image.
+HTTPS), not with the image's pinned signature or integrity. herdr-core is the third exception:
+`hc machine update` from the Herdr desktop app installs a newer one into `~/.local/bin`, first on
+`PATH`, and a start keeps it only while it is newer than the image's. Everything else, the Herdr TUI
+included, only changes with a new image.
 
 Rust follows the same rule: `RUST_MINIMUM` is a floor, and `rustup update` upgrades rustup and the
 toolchains in `~/.rustup` and `~/.cargo` without a new image. A start only installs the current
@@ -23,7 +25,7 @@ stable over a missing rustup or a default toolchain below the floor.
 ```bash
 make check-updates                          # lists every pin with a newer upstream release
 # edit the ARG (and its digest) in the Dockerfile
-make image-build image-test                 # smoke and supervision tests
+make image-build image-test                 # smoke, core and supervision tests
 make check                                  # droast and the rest
 ```
 
@@ -36,6 +38,7 @@ the same automated tests, and the release relies on them ([release.md](release.m
 | --- | --- | --- |
 | Base image (`FROM ubuntu:26.04@sha256:… AS base`) | index digest (Docker Official Image) | Dependabot's `docker` entry proposes each rebuild's digest as `fix(deps)`; by hand, the `Digest:` of `docker buildx imagetools inspect ubuntu:26.04` |
 | `HERDR_VERSION`, `HERDR_SHA256` | release asset digest (Herdr publishes no checksum file or signature) | `make check-updates` prints the digest |
+| `HERDR_CORE_VERSION`, `HERDR_CORE_SHA256` | SHA-256 | `make check-updates`, from `https://releases.herdr.dev/core/latest.json`; `herdquay-entrypoint` relies on core's `start.lock` and `core.lock`, which are no documented interface, so read the release notes and run `make image-test` |
 | `CLAUDE_VERSION` (a minimum) | GPG signature of the release manifest, then the binary's checksum in it, both at first start | the stable channel, `https://downloads.claude.ai/claude-code-releases/stable`; Claude Code updates itself in between, so bump it only to raise the floor |
 | `CLAUDE_SIGNER_FINGERPRINT`, `container/keys/claude-code.asc` | pinned fingerprint | only when Anthropic rotates its release key: compare the new fingerprint with the [setup docs](https://code.claude.com/docs/en/setup) before replacing both |
 | `GO_VERSION`, `GO_SHA256` | SHA-256 | `https://go.dev/dl/?mode=json&include=all`; stay on the projects' minor line |

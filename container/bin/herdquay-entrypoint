@@ -41,6 +41,13 @@
 # (write_session_env). HERDQUAY_WORKSPACE_TMP=1 moves TMPDIR to ~/workspace/.tmp, emptied at every
 # start, so that a dedicated Docker daemon, which sees only the workspace, can bind-mount temp
 # directories (workspace_tmp).
+#
+# herdr-core, which the Herdr desktop app connects to over SSH, runs next to them (HERDQUAY_CORE=0
+# turns it off). It is optional: no failure of core, or of its setup, stops the container or delays
+# sshd and Herdr. The entrypoint is the only one that starts it. A connecting client would otherwise
+# start one by itself, in an environment without the container's variables, or while a shutdown is
+# under way. Clients may only do so while they hold core's start.lock, so the entrypoint takes that
+# lock before sshd starts and keeps it (gate_core).
 
 set -euo pipefail
 
@@ -55,6 +62,18 @@ SHARE_DIR=/usr/local/share/herdquay
 OPENCODE_DIR="${HOME}/.opencode/bin"
 HERDQUAY_CONFIG_DIR="${HOME}/.config/herdquay"
 WORKSPACE_TMP="${HERDQUAY_WORKSPACE_TMP:-0}"
+CORE="${HERDQUAY_CORE:-1}"
+# shellcheck source=container/share/herdquay/core.sh
+source "${SHARE_DIR}/core.sh"
+# on, disabled (HERDQUAY_CORE=0) or off (it could not be prepared).
+core_mode=off
+core_pid=""
+core_since=0
+core_failures=0
+# The entrypoint's descriptors on start.lock and core.lock; empty when they could not be opened.
+core_start_fd=""
+core_lock_fd=""
+stop_requested=0
 # The variables SSH sessions get from this environment, through sshd's PermitUserEnvironment
 # (keep in step with its list in /etc/ssh/sshd_config): the Docker endpoint, the daemon's hostname,
 # the Testcontainers overrides and the temp dir, and only those.
@@ -76,6 +95,14 @@ alive() {
 	[[ -r /proc/$1/stat ]] || return 1
 	read -r _ _ state _ <"/proc/$1/stat" || return 1
 	[[ ${state} != Z ]]
+}
+
+any_alive() {
+	local pid
+	for pid in "$@"; do
+		if alive "${pid}"; then return 0; fi
+	done
+	return 1
 }
 
 prepare_home() {
@@ -137,7 +164,7 @@ seed_config() {
 # The version a binary's --version prints (`opencode v2.1.4`), empty if it does not run.
 binary_version() {
 	local out
-	out="$(timeout 10 "$1" --version 2>/dev/null)" || return 0
+	out="$(timeout --kill-after=2 10 "$1" --version 2>/dev/null)" || return 0
 	out="${out##* }"
 	out="${out#v}"
 	[[ ${out} =~ ^[0-9]+(\.[0-9]+)*$ ]] && printf '%s\n' "${out}"
@@ -332,10 +359,201 @@ keep_bot_identity() {
 	fi
 }
 
+core_record() {
+	printf '%s\n' "$*" >>"${CORE_SETUP_FILE}" || log "warning: could not write ${CORE_SETUP_FILE}"
+}
+
+# An optional step that failed: logged, and recorded for herdquay doctor.
+core_failed() {
+	log "warning: herdr-core: $*"
+	core_record "failed $*"
+}
+
+core_off() {
+	core_mode=off
+	log "warning: herdr-core stays off: $*"
+	core_record "off $*"
+}
+
+# Closes the gate's descriptors in a child: one that outlives this process must not hold the locks.
+drop_core_gate() {
+	[[ -z ${core_start_fd} ]] || exec {core_start_fd}>&-
+	[[ -z ${core_lock_fd} ]] || exec {core_lock_fd}>&-
+}
+
+# Takes start.lock, without which no client and no holder can start core, and core.lock, without
+# which core cannot serve. Neither is a documented interface: tests/core.sh fails if they change.
+# When it fails (another container on this home, an unwritable directory), nobody else can start core
+# here either.
+gate_core() {
+	mkdir -p "${CORE_ROOT}" 2>/dev/null && chmod 0700 "${CORE_ROOT}" 2>/dev/null || return 1
+	{ exec {core_start_fd}>>"${CORE_ROOT}/start.lock"; } 2>/dev/null || return 1
+	{ exec {core_lock_fd}>>"${CORE_ROOT}/core.lock"; } 2>/dev/null || return 1
+	flock -w 3 "${core_start_fd}" && flock -w 2 "${core_lock_fd}"
+}
+
+# core-status.json for this start, until herdquay-agents has checked it, so that the result of an
+# earlier start is never shown for this one.
+reset_core_status() {
+	local tmp
+	rm -f "${CORE_SNAPSHOT}" 2>/dev/null || return 1
+	tmp="$(mktemp "${CORE_STATUS_FILE}.XXXXXX")" || return 1
+	jq -n '{checked: null, result: "unchecked", reason: "check pending", missing: []}' >"${tmp}" &&
+		mv -f "${tmp}" "${CORE_STATUS_FILE}" && return 0
+	rm -f "${tmp}"
+	return 1
+}
+
+# Before sshd starts: closes the gate, then does what must be done while no core runs. Only on a
+# container start, not when the main loop starts core again.
+prepare_core() {
+	# Emptied if it cannot be removed, so that no line of an earlier start is read as this one's.
+	rm -f "${CORE_SETUP_FILE}" 2>/dev/null || : 2>/dev/null >"${CORE_SETUP_FILE}" ||
+		log "warning: could not remove ${CORE_SETUP_FILE}"
+	# In every mode: no result of an earlier start is ever shown for this one.
+	if ! reset_core_status; then
+		core_record stale-status
+		core_failed "could not reset ${CORE_STATUS_FILE}"
+	fi
+	if [[ ${CORE} != 1 ]]; then
+		core_mode=disabled
+		core_record disabled
+		log "herdr-core is disabled (HERDQUAY_CORE)"
+		gate_core || core_failed "could not lock ${CORE_ROOT} (another container on this home, or not writable?)"
+		return 0
+	fi
+	if ! gate_core; then
+		core_off "could not lock ${CORE_ROOT} (another container on this home, or not writable?)"
+		return 0
+	fi
+	# The environment `hc server restart` leaves for the next core. One from the previous container
+	# would be accepted for 3 minutes, and give new terminals that container's DOCKER_HOST and TMPDIR.
+	# Only with the gate closed: otherwise it may be another core's.
+	if ! rm -f "${CORE_ROOT}"/restart-env.json "${CORE_ROOT}"/restart-env.*tmp 2>/dev/null; then
+		core_off "could not delete ${CORE_ROOT}/restart-env.json"
+		return 0
+	fi
+	core_mode=on
+	core_record on
+	# Decided before core starts, because core writes core.json during its first start.
+	if [[ ! -e ${CORE_ROOT}/core.json && ! -e ${CORE_ROOT}/terminals.json ]]; then
+		core_record first-boot
+	fi
+}
+
+# `hc machine update` from the desktop app installs core into ~/.local/bin, first on PATH. That copy
+# stays only while it is newer than the image's: an older or broken one would hide the image's.
+reconcile_core_copy() {
+	local copy="${HOME}/.local/bin/herdr-core" image=/usr/local/bin/herdr-core image_version copy_version
+	[[ -e ${copy} || -L ${copy} ]] || return 0
+	image_version="$(drop_core_gate && binary_version "${image}")"
+	[[ -n ${image_version} ]] || return 1
+	copy_version="$(drop_core_gate && binary_version "${copy}")"
+	if [[ -n ${copy_version} && ${copy_version} != "${image_version}" &&
+		$(printf '%s\n' "${copy_version}" "${image_version}" | sort -V | head -n 1) == "${image_version}" ]]; then
+		log "herdr-core ${copy_version} in ~/.local/bin is newer than the image's ${image_version}: kept"
+		return 0
+	fi
+	rm -f "${copy}" 2>/dev/null || return 1
+	log "removed herdr-core ${copy_version:-(broken)} from ~/.local/bin: the image has ${image_version}"
+}
+
+# Core's terminals before this start, for the check that their sessions came back.
+snapshot_core() {
+	local tmp
+	[[ -e ${CORE_ROOT}/terminals.json ]] || return 0
+	tmp="$(mktemp "${CORE_SNAPSHOT}.XXXXXX")" || return 1
+	cat "${CORE_ROOT}/terminals.json" >"${tmp}" 2>/dev/null && mv -f "${tmp}" "${CORE_SNAPSHOT}" && return 0
+	rm -f "${tmp}"
+	return 1
+}
+
+# Starts core. The subshell becomes core, so core_pid is this process's own child from the start. A
+# session leader of its own, like the Herdr server.
+launch_core() {
+	(
+		drop_core_gate
+		cd "${HOME}" && exec "${CORE_ENV[@]}" setsid "${core_binary}" serve
+	) &
+	core_pid=$!
+	core_since=${SECONDS}
+	log "started herdr-core (pid ${core_pid})"
+}
+
+# A child that exits after a delay; the main loop starts core when it does. Waiting here would stop
+# the loop from watching sshd and Herdr, and a delay inside core's own subshell could still start
+# core after a stop began: stop_children only has to kill this timer.
+core_timer=""
+# herdr-core on PATH, looked up again at every launch by env.
+core_binary=herdr-core
+schedule_core() {
+	(drop_core_gate && exec sleep "$1") &
+	core_timer=$!
+	core_since=$((SECONDS + $1))
+}
+
+# After sshd and Herdr have started: the rest of the preparation, still under the gate, then core.
+setup_core() {
+	[[ ${core_mode} == on ]] && ((!stop_requested)) || return 0
+	# A copy that could not be replaced must not run: the image's does, until the next start.
+	if ! reconcile_core_copy; then
+		core_failed "could not replace the herdr-core in ~/.local/bin: running the image's"
+		core_binary=/usr/local/bin/herdr-core
+	fi
+	snapshot_core || core_failed "could not copy ${CORE_ROOT}/terminals.json"
+	# A stop that arrived during the steps above: core stays down.
+	((!stop_requested)) || return 0
+	# Unlocked, not closed: stop_children takes it again.
+	flock -u "${core_lock_fd}"
+	launch_core
+	# Unsupervised: a missed resume is reported, never fatal.
+	(drop_core_gate && exec herdquay-agents verify-core) &
+}
+
+# Core ended by itself: a crash, `hc server restart`, `hc server stop` or `hc machine update`. Its
+# holder keeps the terminals, and the next core adopts them. At once the first time, then after at
+# most 10 s: clients wait 15 s for a core.
+restart_core() {
+	local status="$1" delay=0
+	if ((SECONDS - core_since >= 10)); then
+		core_failures=0
+	fi
+	core_failures=$((core_failures + 1))
+	if ((core_failures > 1)); then
+		delay=$((core_failures > 5 ? 10 : 1 << (core_failures - 2)))
+	fi
+	if ((core_failures <= 6)); then
+		log "herdr-core exited (status ${status}): starting it again$( ((delay == 0)) || echo " in ${delay}s")$( ((core_failures < 6)) || echo ", and every 10s from now on")"
+	fi
+	core_pid=""
+	if ((delay == 0)); then
+		launch_core
+	else
+		schedule_core "${delay}"
+	fi
+}
+
+# In the background, next to the SIGTERM to the other two: `server stop` ends core's terminals and
+# their holder and keeps what core needs to resume them. A core that does not answer gets SIGTERM.
+stop_core() {
+	local limit=$((STOP_TIMEOUT / 2))
+	drop_core_gate
+	if ! timeout "$((limit > 0 ? limit : 1))" "${CORE_ENV[@]}" "${core_binary}" server stop >/dev/null 2>&1 &&
+		alive "${core_pid}"; then
+		# Unreaped until stop_children waits for it, so the pid cannot have been reused.
+		kill -TERM "${core_pid}" 2>/dev/null || true
+	fi
+}
+
+# ungated <command...>: runs a command without the gate's descriptors.
+ungated() {
+	(drop_core_gate && exec "$@")
+}
+
 wait_for_herdr() {
 	local i
 	for ((i = 0; i < 60; i++)); do
-		if herdr status server 2>/dev/null | grep -q '^status: running'; then
+		if ungated herdr status server 2>/dev/null | grep -q '^status: running'; then
 			return 0
 		fi
 		alive "${herdr_pid}" || return 1
@@ -346,23 +564,38 @@ wait_for_herdr() {
 
 stop_children() {
 	local deadline=$((SECONDS + STOP_TIMEOUT)) pid
+	local -a children=("${herdr_pid}" "${sshd_pid}")
 	log "stopping sshd and the Herdr server"
 	kill -TERM "${herdr_pid}" "${sshd_pid}" 2>/dev/null || true
+	# The main loop has ended, so nothing starts core again: start.lock is still held, and a pending
+	# start is cancelled.
+	if [[ -n ${core_timer} ]]; then
+		kill -TERM "${core_timer}" 2>/dev/null || true
+		children+=("${core_timer}")
+	fi
+	if [[ -n ${core_pid} ]]; then
+		stop_core &
+		children+=("${core_pid}" "$!")
+	fi
 	while ((SECONDS < deadline)); do
-		alive "${herdr_pid}" || alive "${sshd_pid}" || break
+		any_alive "${children[@]}" || break
 		sleep 0.2
 	done
-	for pid in "${herdr_pid}" "${sshd_pid}"; do
+	for pid in "${children[@]}"; do
 		if alive "${pid}"; then
 			log "process ${pid} ignored SIGTERM for ${STOP_TIMEOUT}s: killing it"
 			kill -KILL "${pid}" 2>/dev/null || true
 		fi
 	done
-	wait "${herdr_pid}" "${sshd_pid}" 2>/dev/null || true
+	wait "${children[@]}" 2>/dev/null || true
+	# Held until exit; getting it proves that the managed core is gone.
+	if [[ -n ${core_pid} ]] && ! flock -w 1 "${core_lock_fd}"; then
+		log "warning: a herdr-core still holds ${CORE_ROOT}/core.lock"
+	fi
 }
 
 main() {
-	local stop_requested=0 failed=0 status agent
+	local failed=0 status agent
 
 	[[ $(id -u) -ne 0 ]] || die "refusing to run as root"
 	[[ ${STOP_TIMEOUT} =~ ^[0-9]+$ ]] || die "HERDQUAY_STOP_TIMEOUT must be a whole number of seconds"
@@ -391,56 +624,70 @@ main() {
 		rm -f "${STATE_DIR}/previous-session.json"
 	fi
 
-	trap 'stop_requested=1' TERM INT
+	prepare_core
+
+	# Stopping sshd ends the main loop's wait, also when the signal arrives just before the wait.
+	trap 'stop_requested=1; [[ -z ${sshd_pid:-} ]] || kill -TERM "${sshd_pid}" 2>/dev/null || :' TERM INT
 	# Caught, not ignored: an ignored signal stays ignored in every child, SSH session shells included.
 	trap ':' HUP
 
-	/usr/sbin/sshd -D -e -f /etc/ssh/sshd_config &
+	(drop_core_gate && exec /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config) &
 	sshd_pid=$!
 	# A session leader of its own: Herdr only accepts a server that is one ("detached daemon") as a
 	# saved machine for desktop clients. setsid does not fork here (a background job is not a
 	# process group leader), so the pid stays the one supervised below.
-	(cd "${HOME}" && exec setsid herdr server) &
+	(drop_core_gate && cd "${HOME}" && exec setsid herdr server) &
 	herdr_pid=$!
 	log "started sshd (pid ${sshd_pid}) and the Herdr server (pid ${herdr_pid})"
 	# After sshd and Herdr, in the background and unsupervised: a first download can take longer
 	# than the healthcheck's start period, and nothing at start needs Rust.
 	if [[ ${RUST_INSTALL} == 1 ]]; then
-		(herdquay-rust-install || log "warning: Rust is not installed at the image's minimum; the next start retries") &
+		(drop_core_gate; herdquay-rust-install || log "warning: Rust is not installed at the image's minimum; the next start retries") &
 	fi
+
+	setup_core
 
 	if wait_for_herdr; then
 		for agent in claude opencode; do
-			herdr integration install "${agent}" >/dev/null 2>&1 ||
+			ungated herdr integration install "${agent}" >/dev/null 2>&1 ||
 				log "warning: could not install the Herdr ${agent} integration"
 		done
 		if [[ ${AGENT_RESTORE} == 1 ]]; then
 			if grep -Eq '^[[:space:]]*resume_agents_on_restore[[:space:]]*=[[:space:]]*true' "${HERDR_DIR}/config.toml"; then
 				log "warning: HERDQUAY_AGENT_RESTORE=1 with Herdr's native restore on: the two can race; set resume_agents_on_restore = false"
 			fi
-			herdquay-agents restore "${STATE_DIR}/previous-session.json" &
+			(drop_core_gate && exec herdquay-agents restore "${STATE_DIR}/previous-session.json") &
 		else
-			herdquay-agents verify "${STATE_DIR}/previous-session.json" &
+			(drop_core_gate && exec herdquay-agents verify "${STATE_DIR}/previous-session.json") &
 		fi
 	else
 		log "error: the Herdr server did not come up"
 	fi
 
-	while :; do
+	while ((!stop_requested)); do
 		status=0
-		wait -n "${sshd_pid}" "${herdr_pid}" || status=$?
+		wait -n "${sshd_pid}" "${herdr_pid}" ${core_pid:+"${core_pid}"} ${core_timer:+"${core_timer}"} || status=$?
 		if ((stop_requested)); then
 			break
 		fi
 		if ! alive "${sshd_pid}"; then
+			# The TERM trap stops sshd after setting stop_requested: then this is a stop.
+			((!stop_requested)) || break
 			log "error: sshd exited (status ${status})"
 			failed=1
 			break
 		fi
 		if ! alive "${herdr_pid}"; then
+			((!stop_requested)) || break
 			log "error: the Herdr server exited (status ${status})"
 			failed=1
 			break
+		fi
+		if [[ -n ${core_pid} ]] && ! alive "${core_pid}"; then
+			restart_core "${status}"
+		elif [[ -n ${core_timer} ]] && ! alive "${core_timer}"; then
+			core_timer=""
+			launch_core
 		fi
 	done
 

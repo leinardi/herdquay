@@ -24,7 +24,9 @@
 #
 # Supervision test of a built image: a child dying on its own stops the container with a non-zero
 # status, a requested stop is bounded and clean, a child that ignores SIGTERM is killed after
-# HERDQUAY_STOP_TIMEOUT, and Herdr's session survives the stop.
+# HERDQUAY_STOP_TIMEOUT, and Herdr's session survives the stop. herdr-core is supervised apart: its
+# death never stops the container, the entrypoint starts it again, and a stop, also during
+# `hc server restart`, ends it within the timeout and resumes its kept terminals at the next start.
 #
 # Usage: tests/supervision.sh   (HERDQUAY_IMAGE selects the image, default herdquay:local)
 
@@ -93,5 +95,95 @@ elapsed=$((SECONDS - start))
 # Captured first: under pipefail, grep -q exiting at its first match would SIGPIPE docker logs.
 grep -q "ignored SIGTERM" <<<"$(docker logs "${name}" 2>&1)" || die "the frozen child was not reported"
 pass "a child ignoring SIGTERM is killed after ${HERDQUAY_STOP_TIMEOUT}s (stop took ${elapsed}s)"
+
+# herdr-core: killing it, or `hc server restart`, leaves the container and the terminal running,
+# and the entrypoint, never a client or a holder, starts it again.
+name="${TEST_ID}-core"
+start_container "${name}" "${name}-home" -v "${CORE_STUB_MOUNT}"
+wait_healthy "${name}"
+wait_core "${name}"
+in_ssh "${name}" "hc run --bg --keep --name keeper ${CORE_STUB}" >/dev/null
+keeper="$(keeper_pid "${name}")"
+for how in kill restart; do
+	old="$(serves "${name}" | cut -d' ' -f1)"
+	if [[ ${how} == kill ]]; then
+		docker exec "${name}" kill -KILL "${old}"
+	else
+		in_ssh "${name}" 'hc server restart' >/dev/null
+	fi
+	wait_core "${name}" "${old}"
+	[[ $(docker inspect -f '{{.State.Running}}' "${name}") == true ]] || die "core's ${how} stopped the container"
+	assert_managed "${name}"
+	[[ $(keeper_pid "${name}") == "${keeper}" ]] || die "the kept terminal's program did not survive core's ${how}"
+done
+pass "core killed or restarted: container and terminal alive, the entrypoint starts core again"
+
+# docker stop at several points of `hc server restart`, with a client reconnecting all along and a
+# core of another session running: a clean stop in time, no managed core started once it began, and
+# the kept program resumed at the next start.
+docker exec -d "${name}" env HC_SESSION=other herdr-core serve
+client_loop "${name}"
+for offset in 0 0.005 0.01 0.02 0.05 0.1; do
+	sleep 11 # core drops the resume record of a program that dies within 10 s of starting
+	starts="$(docker exec "${name}" cat /home/herdquay/osc7577-stub.log | wc -l)"
+	since="$(date +%s)"
+	docker exec -d "${name}" bash -c 'exec hc server restart'
+	sleep "${offset}"
+	start=$SECONDS
+	docker stop -t 30 "${name}" >/dev/null
+	elapsed=$((SECONDS - start))
+	[[ $(docker inspect -f '{{.State.ExitCode}}' "${name}") == 0 ]] || die "stop at +${offset}s: not exit 0"
+	((elapsed <= HERDQUAY_STOP_TIMEOUT + 3)) || die "stop at +${offset}s took ${elapsed}s"
+	logs="$(docker logs --since "${since}" "${name}" 2>&1)"
+	grep -A 100 'stopping sshd and the Herdr server' <<<"${logs}" | grep -q 'herdr-core exited\|started herdr-core' &&
+		die "stop at +${offset}s: a managed core was started after the stop began"
+	grep -q 'still holds' <<<"${logs}" && die "stop at +${offset}s: a core still held core.lock"
+	on_volume "${name}-home" "test ! -e ${CORE_ROOT}/core.log" || die "stop at +${offset}s: a client or holder started a core"
+	docker start "${name}" >/dev/null
+	wait_healthy "${name}"
+	wait_core "${name}"
+	for ((i = 0; i < 50; i++)); do
+		(($(docker exec "${name}" cat /home/herdquay/osc7577-stub.log | wc -l) > starts)) && break
+		sleep 0.2
+	done
+	((i < 50)) || die "stop at +${offset}s: the kept program was not resumed"
+	docker exec -d "${name}" env HC_SESSION=other herdr-core serve
+done
+stop_client_loop
+pass "docker stop during hc server restart: exit 0 in time, no core started after it, the program resumed"
+
+# docker stop while a restart waits out its delay (core died three times within 10 s): the pending
+# start is cancelled, and the stop is clean and in time.
+for ((n = 1; n <= 3; n++)); do
+	old="$(serves "${name}" | awk -v ep="$(entrypoint_pid "${name}")" '$2 == ep { print $1 }')"
+	docker exec "${name}" kill -KILL "${old}"
+	((n == 3)) || wait_core "${name}" "${old}"
+done
+wait_log "${name}" 'starting it again in 2s' 5
+since="$(date +%s)"
+start=$SECONDS
+docker stop -t 30 "${name}" >/dev/null
+elapsed=$((SECONDS - start))
+[[ $(docker inspect -f '{{.State.ExitCode}}' "${name}") == 0 ]] || die "stop during a delayed restart: not exit 0"
+((elapsed <= HERDQUAY_STOP_TIMEOUT + 3)) || die "stop during a delayed restart took ${elapsed}s"
+sleep 3
+grep -A 100 'stopping sshd and the Herdr server' <<<"$(docker logs --since "${since}" "${name}" 2>&1)" |
+	grep -q 'started herdr-core' && die "the delayed restart started a core after the stop began"
+on_volume "${name}-home" "test ! -e ${CORE_ROOT}/core.log" || die "a client or holder started a core during the stop"
+docker start "${name}" >/dev/null
+wait_healthy "${name}"
+wait_core "${name}"
+pass "docker stop during a delayed restart: the pending start cancelled, exit 0 in ${elapsed}s"
+
+# A frozen core cannot act on server stop or SIGTERM: killed at the deadline, the stop stays clean.
+docker exec "${name}" kill -STOP "$(serves "${name}" | awk -v ep="$(entrypoint_pid "${name}")" '$2 == ep { print $1 }')"
+start=$SECONDS
+docker stop -t 30 "${name}" >/dev/null
+elapsed=$((SECONDS - start))
+((elapsed >= HERDQUAY_STOP_TIMEOUT && elapsed <= HERDQUAY_STOP_TIMEOUT + 5)) ||
+	die "stop with a frozen core took ${elapsed}s (expected about ${HERDQUAY_STOP_TIMEOUT}s)"
+[[ $(docker inspect -f '{{.State.ExitCode}}' "${name}") == 0 ]] || die "stop with a frozen core: not exit 0"
+grep -q "ignored SIGTERM" <<<"$(docker logs "${name}" 2>&1)" || die "the frozen core was not reported"
+pass "a frozen core is killed after ${HERDQUAY_STOP_TIMEOUT}s (stop took ${elapsed}s)"
 
 echo "supervision: all checks passed"
