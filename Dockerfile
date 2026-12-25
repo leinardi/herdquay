@@ -235,6 +235,11 @@ ARG DOCKER_COMPOSE_VERSION=5.8.1-1~ubuntu.26.04~resolute
 
 COPY --from=fetch /etc/apt/keyrings/docker.asc /etc/apt/keyrings/docker.asc
 
+# A new value runs the apt steps below again instead of reusing a cached layer with older packages:
+# the release passes its run ID, so every release gets Ubuntu's current updates. CI leaves it empty
+# and keeps its cache.
+ARG APT_REFRESH=
+
 # Ubuntu packages: the shell and runner-style CLI tools, the build toolchain, GNOME extension tooling
 # (gjs for headless tests, glib-compile-schemas, gettext's translation tools), Python for pre-commit
 # and for Herdr's Claude integration hook (it reports each conversation's session id, so it can be

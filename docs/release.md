@@ -137,7 +137,8 @@ A **fresh** release then runs:
 2. **Build the image once**, the Dockerfile's default target, with the SBOM and `mode=max`
    provenance, pushed by digest to that local registry, every layer recompressed as gzip so that
    the digest-preserving copy in step 8 works. The layer cache is the release's own
-   (`scope=release-herdquay`), never CI's.
+   (`scope=release-herdquay`), never CI's, and its apt layers are never reused: the run ID goes
+   in as the `APT_REFRESH` build argument, so every release installs Ubuntu's current packages.
 3. **Check the build used the pinned images**: the images listed in the index's provenance must
    be exactly the Dockerfile's digest pins (the base and the `# syntax=` frontend), apart from
    BuildKit's SBOM scanner, which generates the SBOM and is not part of the image.

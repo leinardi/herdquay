@@ -375,7 +375,9 @@ jobs:
           sbom: true
           cache-from: type=gha,scope=release-herdquay
           cache-to: type=gha,scope=release-herdquay,mode=max
+          # APT_REFRESH: the apt layers are built again in every release (Dockerfile).
           build-args: |
+            APT_REFRESH=${{ github.run_id }}
             VERSION=${{ needs.guard.outputs.tag }}
             REVISION=${{ github.sha }}
             CREATED=${{ steps.stamp.outputs.build_date }}
