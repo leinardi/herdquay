@@ -294,13 +294,14 @@ digest), or a reviewed entry in the ignore file.
 
 ## What the workflows trust
 
-**Every action is pinned to a full commit SHA**, with the version in a trailing comment; Dependabot
-updates them. The one tool deliberately not pinned is Trivy, which `trivy-gate` installs at its
-latest release so every scan runs the newest checks. svu is pinned, with its checksum, inside
-`setup-svu`. **Every image the release job runs or builds on is pinned by digest**: the job-local
-registry and skopeo in the workflow's `env`, the Dockerfile frontend (`# syntax=…@sha256:…`) and
-the base. Dependabot moves the base's digest ([updating.md](updating.md#base-image)); bump the
-others by hand, resolving a new digest with `docker buildx imagetools inspect <image>:<tag>`.
+**Every action these workflows use is pinned to a full commit SHA**, with the version in a trailing
+comment; Dependabot updates them. The one tool deliberately not pinned is Trivy, which `trivy-gate`
+installs at its latest release so every scan runs the newest checks. svu is pinned, with its
+checksum, inside `setup-svu`. **Every image the release job runs or builds on is pinned by digest**:
+the job-local registry and skopeo in the workflow's `env`, the Dockerfile frontend
+(`# syntax=…@sha256:…`) and the base. Dependabot moves the base's digest
+([updating.md](updating.md#base-image)); bump the others by hand, resolving a new digest with
+`docker buildx imagetools inspect <image>:<tag>`.
 
 **Workflow tokens are read-only by default.** Each workflow sets `permissions: contents: read` at
 the top; only the release job adds `contents: write`, `packages: write`, `id-token: write` and
