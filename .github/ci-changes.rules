@@ -16,6 +16,7 @@ none  .github/dependabot.yml
 none  .github/workflows/release.yaml
 none  .github/workflows/scheduled-scan.yaml
 none  .github/workflows/pre-commit-warmup.yaml
+none  .github/workflows/ai-review.yaml
 
 # The root's Markdown by name: *.md would also match a file of the image.
 none  AGENTS.md
@@ -25,7 +26,7 @@ none  SECURITY.md
 none  LICENSE
 
 # What pre-commit-all reads on every run, and the scan's exceptions.
-none  .coderabbit.yaml
+none  .ai-code-review.yaml
 none  .trivyignore.yaml
 none  .pre-commit-config.yaml
 none  .license-headers.conf

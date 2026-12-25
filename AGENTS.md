@@ -33,10 +33,10 @@ prettier, yamllint, dclint, droast (Dockerfile Roast), the license headers and t
 (`tests/ci-gates.sh`). pre-commit builds droast from source at its pinned rev, which needs a Rust
 toolchain (`cargo`) locally. Its required ShellCheck bridge runs the `shellcheck` on PATH, so
 install ShellCheck locally at the `shellcheck-py` rev's release (CI installs it with
-gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required check: it needs
-`pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`); `image` checks the
-Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, core, supervision and
-release smoke tests. It may only be skipped on a pull request where `changes` found only paths known
+gh-composite-actions' `setup-shellcheck`). In CI, `ci-result` is the one required check of CI: it
+needs `pre-commit-all`, `conventional-commits`, `changes` and `image` (`ci.yaml`); `image` checks
+the Dockerfile pins (`check-pinned-bases`), builds the image and runs the smoke, core, supervision
+and release smoke tests. It may only be skipped on a pull request where `changes` found only paths known
 not to affect it: a push to `main` always builds, because the release gates on CI of its exact
 commit instead of re-running the suites ([`docs/release.md`](docs/release.md#what-ci-proves)). The
 reviewdog jobs only annotate pull requests.
@@ -59,6 +59,7 @@ Makefile.
 | `.github/ci-changes.rules` | which changed paths need the `image` job, for gh-composite-actions' `ci-changes` |
 | `scripts/local-secrets.sh`, `scripts/check-updates.sh` | the harness's ACL-provisioned secrets; the report of pins with newer releases |
 | `tests/` | `smoke.sh`, `core.sh` (herdr-core) and `supervision.sh` (CI), `osc7577-stub.sh` (a stand-in agent that reports how to resume it), `release-smoke.sh` (the release's short test, also in CI), `ci-gates.sh` (the wiring of `ci.yaml`'s skips, and a rule for every tracked file; a pre-commit hook), `lib.sh`, `github-stub.py` and `docker-stub.py` (the smoke test's stub GitHub and Docker APIs) |
+| `.github/workflows/ai-review.yaml`, `.ai-code-review.yaml` | the automatic review of every pull request and its settings ([Pull request reviews](#pull-request-reviews)) |
 | `docs/` | operations, security, dev environment, updating, Docker access, deployment, devbox comparison; `herdr-api.schema.json` (Herdr's API at the pinned version) |
 | `.github/workflows/pre-commit-warmup.yaml` | refreshes the pre-commit cache on `main` (hook config change, weekly) and prunes the older entries |
 | `.license-headers.conf` | which files carry the MIT header, for make-common's `check-license-headers` pre-commit hook ([License headers](#license-headers)) |
@@ -74,7 +75,8 @@ Makefile.
 ## Conventions
 
 - Pin every action and reusable workflow by full commit SHA, with the version in a trailing comment
-  (`@<sha> # vX.Y.Z`).
+  (`@<sha> # vX.Y.Z`). The one exception is `ai-code-review`, called at `@v1`
+  (`ai-review.yaml`).
 - Give every workflow a top-level `permissions: contents: read`, and widen it only on the job that
   needs more.
 - Pass `${{ }}` expressions into `run:` scripts through `env:`, never inline them in the script.
@@ -153,6 +155,29 @@ A file adapted from rozsival/devbox (MIT) also keeps devbox's copyright line.
 
 Prose wraps at 100 columns (markdownlint `line-length`, `.editorconfig`); tables, code blocks and
 headings may run longer. Never wrap inside a table, a code block or a link target.
+
+## Pull request reviews
+
+[ai-code-review](https://github.com/leinardi/ai-code-review) reviews every pull request with Claude
+(`.github/workflows/ai-review.yaml`, settings in `.ai-code-review.yaml`; the versions on `main`
+count). The App `leinardi-ai-review-public` posts the results. It replaces CodeRabbit: do not comment
+`@coderabbitai` any more.
+
+- **It starts by itself** when a pull request is opened, marked ready or pushed to. Comment `/review`,
+  with nothing else in the comment, to get a review again or after a failed one. Every review uses the
+  maintainer's Claude plan, so push finished work, not every small step.
+- **One comment is the summary**, edited after each round: the result, the open findings and a prompt
+  with all of them. New findings on the diff also get inline comments. Older reviews are hidden.
+- **Check each finding against the code.** Fix it, or answer in its conversation why it does not hold:
+  the next round reads the answer. Conversations about fixed findings are resolved automatically.
+- **The required check `ai-code-review (main)`** is green when nothing blocks the merge, yellow while
+  there is no result, and red for blocking findings or a failed review; its text gives the reason.
+- **Approvals:** the App approves the maintainer's pull requests when nothing blocks them. It never
+  approves those of bots, such as Dependabot, or from forks: they get the comment, the check and,
+  where something blocks, a request for changes, and the maintainer decides. A fork's pull request
+  needs a `/review` from the maintainer for each commit.
+- A push makes the approval outdated, and a pull request has to be up to date with `main`: update it
+  once, right before the merge.
 
 ## Commit messages
 

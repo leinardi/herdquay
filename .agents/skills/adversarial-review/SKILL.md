@@ -30,7 +30,8 @@ Read every changed file in full, the files that call or document it, and the sta
 ### Workflows
 
 - Every action and reusable workflow is pinned by full commit SHA, with the version in a
-  trailing comment that matches the SHA. A tag or branch ref is a finding.
+  trailing comment that matches the SHA. A tag or branch ref is a finding, except
+  `ai-code-review`'s `@v1` in `ai-review.yaml`.
 - Top-level `permissions: contents: read`; a job that needs more says so on the job, and no
   more than it uses. A write permission on a job that runs pull-request code is **critical**.
 - No `${{ }}` expression inlined in a `run:` script or a `github-script` body: it goes through
@@ -38,9 +39,9 @@ Read every changed file in full, the files that call or document it, and the sta
   script injection, **critical**.
 - A job gated on `github.event_name == 'pull_request'` must not be a required check that other
   events need to report.
-- `ci-result` is the one required check. A gating job missing from its `needs` and its `jobs` input
-  gates nothing; a result other than `success` may pass it only for `conventional-commits`, skipped
-  off pull requests, and `image`, skipped on a pull request whose `changes` job said exactly
+- `ci-result` is the one required check of CI. A gating job missing from its `needs` and its `jobs`
+  input gates nothing; a result other than `success` may pass it only for `conventional-commits`,
+  skipped off pull requests, and `image`, skipped on a pull request whose `changes` job said exactly
   `false`. A skip decided anywhere but by gh-composite-actions' `ci-changes` with
   `.github/ci-changes.rules`, or a path under a `none` rule that the image or its tests read, is a
   finding. `pre-commit-all` installs every tool its hooks need, and its `SKIP` lists only hooks a
