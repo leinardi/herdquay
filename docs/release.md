@@ -137,7 +137,9 @@ A **fresh** release then runs:
 2. **Build the image once**, the Dockerfile's default target, with the SBOM and `mode=max`
    provenance, pushed by digest to that local registry, every layer recompressed as gzip so that
    the digest-preserving copy in step 8 works. The layer cache is the release's own
-   (`scope=release-herdquay`), never CI's.
+   (`scope=release-herdquay`), never CI's, and the final stage's apt layers are never reused: the
+   run ID and attempt go in as the `APT_REFRESH` build argument, so every release, a re-run
+   included, installs Ubuntu's current packages.
 3. **Check the build used the pinned images**: the images listed in the index's provenance must
    be exactly the Dockerfile's digest pins (the base and the `# syntax=` frontend), apart from
    BuildKit's SBOM scanner, which generates the SBOM and is not part of the image.
@@ -181,8 +183,10 @@ being released:
   have failed, and would prove nothing about this commit.
 - **The same build.** CI and the release build the same Dockerfile, its default target, from the
   same context (`.dockerignore` keeps `.git`, docs and tests out). The build arguments differ only
-  in what the labels say (`VERSION`, `REVISION`, `CREATED`) and `SOURCE_DATE_EPOCH`; the release
-  adds the SBOM, the provenance and gzip layers, which do not change what runs.
+  in what the labels say (`VERSION`, `REVISION`, `CREATED`), `SOURCE_DATE_EPOCH` and
+  `APT_REFRESH`, which makes the release install current apt packages where CI may reuse cached
+  ones (below). The release adds the SBOM, the provenance and gzip layers, which do not change what
+  runs.
 - **The same base.** The base is pinned by digest, and `check-pinned-bases` fails CI and the
   release on any `FROM` without one, or any download in the Dockerfile not followed by a checksum
   check; the release then asserts from the provenance that the build pulled exactly the pins.
