@@ -58,7 +58,7 @@ jobs:
       # base's newer digest. Trivy is its latest release,
       # never pinned, so every scan runs the newest checks.
       - name: Scan the latest release
-        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivy-gate@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           image: ${{ env.IMAGE_REPO }}@${{ steps.latest.outputs.digest }}
           platform: ${{ env.PLATFORMS }}
@@ -109,7 +109,7 @@ jobs:
       # ci-result would never report on it.
       - name: Create the pull request token
         id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.TRIVYIGNORE_APP_CLIENT_ID }}
           private-key: ${{ secrets.TRIVYIGNORE_APP_PRIVATE_KEY }}
@@ -117,7 +117,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Refresh the .trivyignore.yaml exceptions
-        uses: leinardi/gh-composite-actions/trivyignore-refresh@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivyignore-refresh@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           github-token: ${{ steps.token.outputs.token }}
           images: ${{ steps.latest.outputs.images }}

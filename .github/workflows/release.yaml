@@ -115,7 +115,7 @@ jobs:
       contents: read
       pull-requests: read
       actions: read
-    uses: leinardi/gh-reusable-workflows/.github/workflows/dependabot-release.yaml@2635363c6cdbba761accc2a3d4a756787d1f911d # v1.8.0
+    uses: leinardi/gh-reusable-workflows/.github/workflows/dependabot-release.yaml@4e91d9eec88afd8a3cfea574186010656b820b93 # v1.9.0
     with:
       ecosystems: docker
 
@@ -158,11 +158,11 @@ jobs:
       # GitHub's release downloads fail.
       - name: Install svu
         if: github.event_name == 'workflow_dispatch' && inputs.version == ''
-        uses: leinardi/gh-composite-actions/setup-svu@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-svu@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       - name: Resolve the version to release
         id: version
-        uses: leinardi/gh-composite-actions/release-version@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/release-version@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || needs.dependabot.outputs.version }}
 
@@ -195,7 +195,7 @@ jobs:
 
     steps:
       - name: Require CI green on this commit
-        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/require-ci-green@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           accepted-events: push
 
@@ -242,7 +242,7 @@ jobs:
       # Every FROM pinned by digest and every download verified (the same check
       # CI runs), so the release builds on the base CI tested.
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/check-pinned-bases@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       # The base the final image is built on: the line the release notes carry. The provenance check below asserts the build
       # really used it.
@@ -281,7 +281,7 @@ jobs:
       # docs/release.md describes each mode.
       - name: Decide the release mode
         id: mode
-        uses: leinardi/gh-composite-actions/release-mode@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/release-mode@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           tag: ${{ needs.guard.outputs.tag }}
           image: ${{ env.IMAGE_REPO }}
@@ -470,7 +470,7 @@ jobs:
       # pinned.
       - name: Scan the platform image
         if: steps.mode.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivy-gate@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           image: ${{ env.LOCAL_IMAGE }}@${{ steps.platform.outputs.digest }}
           platform: ${{ env.PLATFORMS }}
@@ -663,7 +663,7 @@ jobs:
         id: reuse-scan
         if: ${{ !inputs.dry_run && steps.mode.outputs.mode == 'reuse' }}
         continue-on-error: true
-        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivy-gate@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           image: ${{ env.IMAGE_REPO }}@${{ steps.sign.outputs.digest }}
           platform: ${{ env.PLATFORMS }}

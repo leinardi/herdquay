@@ -53,7 +53,7 @@ jobs:
       # the runner's. The version is the shellcheck-py rev's in .pre-commit-config.yaml; the
       # action's default sha256 is that release's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-shellcheck@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           version: v0.11.0
 
@@ -122,7 +122,7 @@ jobs:
 
       # droast's ShellCheck bridge runs the shellcheck on PATH: the pinned one, not the runner's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-shellcheck@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           version: v0.11.0
 
@@ -264,7 +264,7 @@ jobs:
 
       - name: Decide whether the image is affected
         id: changes
-        uses: leinardi/gh-composite-actions/ci-changes@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/ci-changes@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
   # Builds the image and runs its automated tests: the smoke test (SSH, doctor, GitHub client
   # configuration, secrets, persistence), the supervision test (child death, bounded stop) and the
@@ -288,7 +288,7 @@ jobs:
       # Every FROM pinned by digest and every download verified, before minutes of building: the
       # release runs the same check, so CI and the release build on the same base.
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/check-pinned-bases@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -353,7 +353,7 @@ jobs:
 
     steps:
       - name: Check the needed jobs
-        uses: leinardi/gh-composite-actions/ci-result@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/ci-result@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           needs: ${{ toJSON(needs) }}
           jobs: pre-commit-all conventional-commits changes image
