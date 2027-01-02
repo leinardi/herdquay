@@ -551,9 +551,9 @@ ungated() {
 }
 
 wait_for_herdr() {
-	local i
+	local i status
 	for ((i = 0; i < 60; i++)); do
-		if ungated herdr status server 2>/dev/null | grep -q '^status: running'; then
+		if status="$(ungated herdr status server 2>/dev/null)" && grep -q '^status: running' <<<"${status}"; then
 			return 0
 		fi
 		alive "${herdr_pid}" || return 1

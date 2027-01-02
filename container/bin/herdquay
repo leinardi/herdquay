@@ -217,7 +217,7 @@ managed_core_pid() {
 # at_managed_root <pid>: whether that core picked the managed root: none of the variables that move it.
 at_managed_root() {
 	[[ -r /proc/$1/environ ]] || return 1
-	! tr '\0' '\n' <"/proc/$1/environ" | grep -Eq '^(XDG_STATE_HOME|HC_SESSION|HC_SOCKET|XDG_RUNTIME_DIR)='
+	! grep -Eq '^(XDG_STATE_HOME|HC_SESSION|HC_SOCKET|XDG_RUNTIME_DIR)=' < <(tr '\0' '\n' <"/proc/$1/environ")
 }
 
 # Whether a reporter tells herdr-core how to resume Claude: a SessionStart hook whose command, or a
@@ -269,7 +269,7 @@ check_core() {
 	case "${mode}" in
 	disabled)
 		ok "herdr-core disabled (HERDQUAY_CORE=0)"
-		if [[ -n ${pid} ]] || { [[ -n ${endpoint} ]] && ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; }; then
+		if [[ -n ${pid} ]] || { [[ -n ${endpoint} ]] && grep -qF -- " ${endpoint} " < <(ss -Hlx 2>/dev/null); }; then
 			fail "herdr-core is disabled but the managed core runs (${pid:-at ${endpoint}})"
 		fi
 		for other in $(pgrep -f 'herdr-core serve$' || true); do
@@ -279,7 +279,7 @@ check_core() {
 	on)
 		if [[ -z ${pid} ]]; then
 			fail "herdr-core is not running (the entrypoint starts it again; see the container's log)"
-		elif ! ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; then
+		elif ! grep -qF -- " ${endpoint} " < <(ss -Hlx 2>/dev/null); then
 			fail "herdr-core (pid ${pid}) does not listen at ${endpoint:-its socket}"
 		else
 			exe="$(readlink "/proc/${pid}/exe" 2>/dev/null)" || exe=""
@@ -295,7 +295,7 @@ check_core() {
 		;;
 	*)
 		warn "herdr-core: no start recorded (${CORE_SETUP_FILE})"
-		if [[ -n ${pid} ]] && ! ss -Hlx 2>/dev/null | grep -qF -- " ${endpoint} "; then
+		if [[ -n ${pid} ]] && ! grep -qF -- " ${endpoint} " < <(ss -Hlx 2>/dev/null); then
 			warn "herdr-core (pid ${pid}) does not listen at ${endpoint:-its socket}"
 		elif [[ -n ${pid} ]]; then
 			version="$(timeout 10 "/proc/${pid}/exe" --version 2>/dev/null)" || version="unknown version"
@@ -436,7 +436,7 @@ check_signing() {
 	fi
 	ok "commit signing on: ${fingerprint}, ${expiry}"
 	email="$(git config user.email || true)"
-	if ! awk -F: '$1 == "uid" { print $10 }' <<<"${colons}" | grep -qiF "<${email}>"; then
+	if ! grep -qiF "<${email}>" < <(awk -F: '$1 == "uid" { print $10 }' <<<"${colons}"); then
 		warn "no UID of the signing key matches the commit email ${email}: GitHub would show the commits as Unverified"
 	fi
 	if printf 'herdquay doctor probe\n' | "${program}" --batch --local-user "${fingerprint}" --sign >/dev/null 2>&1; then
@@ -487,8 +487,8 @@ doctor() {
 	fi
 
 	section "Services"
-	if ss -Hltn 'sport = :2222' | grep -q .; then ok "sshd listens on 2222"; else fail "sshd is not listening on 2222"; fi
-	if herdr status server 2>/dev/null | grep -q '^status: running'; then
+	if grep -q . < <(ss -Hltn 'sport = :2222'); then ok "sshd listens on 2222"; else fail "sshd is not listening on 2222"; fi
+	if herdr_status="$(herdr status server 2>/dev/null)" && grep -q '^status: running' <<<"${herdr_status}"; then
 		ok "Herdr server running"
 	else
 		fail "Herdr server not running"
