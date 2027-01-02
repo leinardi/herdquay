@@ -228,7 +228,7 @@ wait_log "${name}" "herdr-core stays off: could not lock" 10
 	die "another core's restart-env.json was changed"
 [[ $(core_setup "${name}") == "off could not lock"* ]] || die "core-setup: $(core_setup "${name}")"
 grep -q '^  warn  herdr-core is off for this run: could not lock' <<<"$(doctor "${name}")" || die "doctor does not say why core is off"
-in_ssh "${name}" 'herdr status server' | grep -q '^status: running' || die "Herdr does not answer over SSH"
+grep -q '^status: running' < <(in_ssh "${name}" 'herdr status server') || die "Herdr does not answer over SSH"
 docker rm -f "${name}" >/dev/null
 start_core "${name}-off" "${name}-home" -e HERDQUAY_CORE=0
 wait_healthy "${name}-off"
@@ -345,7 +345,7 @@ for broken in missing unreadable; do
 	fi
 	start_core "${name}-3" "${name}-home"
 	wait_healthy "${name}-3"
-	in_ssh "${name}-3" 'herdr status server' | grep -q '^status: running' || die "${broken} terminals.json: Herdr does not answer"
+	grep -q '^status: running' < <(in_ssh "${name}-3" 'herdr status server') || die "${broken} terminals.json: Herdr does not answer"
 	grep -q '^  ok    herdr-core resume check' <<<"$(doctor "${name}-3")" && die "${broken} terminals.json: doctor shows an ok resume check"
 	[[ $(core_status "${name}-3") == "unchecked no snapshot of core's terminals from before this start" ]] ||
 		die "${broken} terminals.json: resume check $(core_status "${name}-3" 1)"

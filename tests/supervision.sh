@@ -135,7 +135,7 @@ for offset in 0 0.005 0.01 0.02 0.05 0.1; do
 	[[ $(docker inspect -f '{{.State.ExitCode}}' "${name}") == 0 ]] || die "stop at +${offset}s: not exit 0"
 	((elapsed <= HERDQUAY_STOP_TIMEOUT + 3)) || die "stop at +${offset}s took ${elapsed}s"
 	logs="$(docker logs --since "${since}" "${name}" 2>&1)"
-	grep -A 100 'stopping sshd and the Herdr server' <<<"${logs}" | grep -q 'herdr-core exited\|started herdr-core' &&
+	grep -q 'herdr-core exited\|started herdr-core' < <(grep -A 100 'stopping sshd and the Herdr server' <<<"${logs}") &&
 		die "stop at +${offset}s: a managed core was started after the stop began"
 	grep -q 'still holds' <<<"${logs}" && die "stop at +${offset}s: a core still held core.lock"
 	on_volume "${name}-home" "test ! -e ${CORE_ROOT}/core.log" || die "stop at +${offset}s: a client or holder started a core"
@@ -167,8 +167,8 @@ elapsed=$((SECONDS - start))
 [[ $(docker inspect -f '{{.State.ExitCode}}' "${name}") == 0 ]] || die "stop during a delayed restart: not exit 0"
 ((elapsed <= HERDQUAY_STOP_TIMEOUT + 3)) || die "stop during a delayed restart took ${elapsed}s"
 sleep 3
-grep -A 100 'stopping sshd and the Herdr server' <<<"$(docker logs --since "${since}" "${name}" 2>&1)" |
-	grep -q 'started herdr-core' && die "the delayed restart started a core after the stop began"
+grep -q 'started herdr-core' < <(grep -A 100 'stopping sshd and the Herdr server' \
+	<<<"$(docker logs --since "${since}" "${name}" 2>&1)") && die "the delayed restart started a core after the stop began"
 on_volume "${name}-home" "test ! -e ${CORE_ROOT}/core.log" || die "a client or holder started a core during the stop"
 docker start "${name}" >/dev/null
 wait_healthy "${name}"

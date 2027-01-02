@@ -99,7 +99,7 @@ check_signing_key() {
 	gnupg="$(mktemp -d)"
 	if ! GNUPGHOME="${gnupg}" gpg --batch --quiet --import "${file}" 2>/dev/null; then
 		status=1
-	elif ! GNUPGHOME="${gnupg}" gpg --batch --with-colons --list-secret-keys 2>/dev/null | grep -q '^sec:'; then
+	elif ! grep -q '^sec:' < <(GNUPGHOME="${gnupg}" gpg --batch --with-colons --list-secret-keys 2>/dev/null); then
 		status=2
 	elif ! printf 'probe\n' | GNUPGHOME="${gnupg}" gpg --batch --pinentry-mode loopback --passphrase '' \
 		--sign >/dev/null 2>&1; then
