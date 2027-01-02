@@ -54,7 +54,7 @@ repos:
         stages: [manual]
   # Every code file carries the MIT header; .license-headers.conf says which files are governed.
   - repo: https://github.com/leinardi/make-common
-    rev: v1.22.2
+    rev: v1.22.4
     hooks:
       - id: check-license-headers
   - repo: local
