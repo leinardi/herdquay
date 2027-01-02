@@ -505,9 +505,9 @@ docker exec "${TEST_ID}-env" test ! -e /tmp/pwned || die "a Docker variable's va
 [[ $(docker exec "${TEST_ID}-env" bash -c 'tr "\0" "\n" <"/proc/$(pgrep -xo herdr)/environ"' |
 	grep -E '^DOCKER_(HOST|TLS_VERIFY|CERT_PATH)=' | sort) == "$(printf '%s\n' "DOCKER_CERT_PATH=${CERT_PATH}" \
 	"DOCKER_HOST=${EVIL_HOST}" DOCKER_TLS_VERIFY=1)" ]] || die "the Herdr server does not have the container's Docker variables"
-docker exec "${TEST_ID}-env" bash -c 'tr "\0" "\n" <"/proc/$(pgrep -xo herdr)/environ"' |
-	grep -qx TESTCONTAINERS_HOST_OVERRIDE=docker-daemon || die "the Herdr server does not have TESTCONTAINERS_HOST_OVERRIDE"
-in_ssh "${TEST_ID}-env" 'herdquay doctor || true' | grep -q ' differs from the Herdr panes' &&
+grep -qx TESTCONTAINERS_HOST_OVERRIDE=docker-daemon \
+	< <(docker exec "${TEST_ID}-env" bash -c 'tr "\0" "\n" <"/proc/$(pgrep -xo herdr)/environ"') || die "the Herdr server does not have TESTCONTAINERS_HOST_OVERRIDE"
+grep -q ' differs from the Herdr panes' < <(in_ssh "${TEST_ID}-env" 'herdquay doctor || true') &&
 	die "herdquay doctor reports a mismatch where the session matches the Herdr panes"
 grep -q '^  warn  DOCKER_HOST differs from the Herdr panes.: session tcp://other, panes ' \
 	<<<"$(in_ssh "${TEST_ID}-env" 'DOCKER_HOST=tcp://other herdquay doctor || true')" ||

@@ -28,11 +28,11 @@
 
 set -euo pipefail
 
-ss -Hltn 'sport = :2222' | grep -q . || {
+if ! listening="$(ss -Hltn 'sport = :2222')" || [[ -z ${listening} ]]; then
 	echo "sshd is not listening on 2222" >&2
 	exit 1
-}
-herdr status server 2>/dev/null | grep -q '^status: running' || {
+fi
+if ! status="$(herdr status server 2>/dev/null)" || ! grep -q '^status: running' <<<"${status}"; then
 	echo "the Herdr server is not running" >&2
 	exit 1
-}
+fi
